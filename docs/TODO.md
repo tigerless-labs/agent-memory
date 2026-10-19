@@ -16,6 +16,8 @@
 - Decide whether direct link/unlink delta commands, relation audit history and per-operation
   bounds are needed; current correct replaces the complete list.
 - Review recovery of interrupted multi-file operations outside Git-backed stores.
+- Make the independent-process correction concurrency test portable to macOS; its forked
+  writer segfaults on its first SQLite connection there, while Linux CI passes.
 
 ## Platform follow-ups
 
