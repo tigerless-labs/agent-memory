@@ -44,6 +44,7 @@ REASON_ENDPOINT = REASONER_ENDPOINT
 REASON_NONE = "none"
 EMIT_INDENT = 2
 FIELD_ERROR_KEYS = frozenset({"field", "reason"})
+RECALL_HIT_KEYS = frozenset({"name", "abstract", "path", "score"})
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_INVALID = 2
@@ -938,6 +939,8 @@ def _line(item: dict[str, object]) -> str:
         return f"{item['job']} ({item['session']}): {item['status']} - {detail}"
     if frozenset(item) == FIELD_ERROR_KEYS:
         return f"{item['field']}: {item['reason']}"
+    if not item.keys() >= RECALL_HIT_KEYS:
+        return " · ".join(f"{key}={value}" for key, value in item.items())
     name = item.get("name", "")
     abstract = item.get("abstract", "")
     path = item.get("path", "")

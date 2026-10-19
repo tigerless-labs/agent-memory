@@ -4,6 +4,7 @@ import json
 
 import pytest
 from agent_memory.adapters import capture as capture_module
+from agent_memory.adapters import setup
 from agent_memory.cli.main import EXIT_ERROR, EXIT_INVALID, EXIT_OK, _parser, main
 from agent_memory.core import schema
 from agent_memory.core.config import OperationExecutorConfig
@@ -312,6 +313,30 @@ def test_proposals_are_listed_with_a_stable_identity(cli):
     second = cli("proposals")["proposals"]
     assert first
     assert [proposal["id"] for proposal in first] == [proposal["id"] for proposal in second]
+
+
+def test_text_output_names_each_proposal(cli, capsys):
+    _near_duplicates(cli)
+    proposals = cli("proposals")["proposals"]
+    assert main(["--store", str(cli.root), "proposals"]) == EXIT_OK
+    text = capsys.readouterr().out
+    assert proposals
+    for proposal in proposals:
+        assert all(str(proposal[key]) in text for key in ("id", "kind", "reason"))
+
+
+def test_text_output_names_each_doctor_check(cli, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(setup.shutil, "which", lambda _binary: None)
+    argv = ["--store", str(cli.root), "doctor", "--host", "claude-code", "--no-live"]
+    argv += ["--settings", str(tmp_path / "settings.json")]
+    assert main(["--json", *argv]) == EXIT_ERROR
+    checks = json.loads(capsys.readouterr().out)["checks"]
+    assert main(argv) == EXIT_ERROR
+    text = capsys.readouterr().out
+    assert checks
+    for check in checks:
+        assert check["code"] in text
+        assert check["detail"] in text
 
 
 def test_accepting_a_proposal_applies_it_and_closes_it(cli):
