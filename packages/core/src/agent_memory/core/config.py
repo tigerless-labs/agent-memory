@@ -70,6 +70,9 @@ class MemoryMdConfig:
     budget_bytes: int = 8192
     max_lines: int = 120
     header: str = "# MEMORY.md"
+    # Types kept out of the always-injected index, e.g. ["event", "reference"] when dated
+    # happenings and file pointers crowd out standing knowledge.
+    exclude_types: list[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
