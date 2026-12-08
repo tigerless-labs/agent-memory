@@ -738,8 +738,27 @@ class Store:
 
     def _project(self) -> IndexReport:
         report = self._indexer.sync()
-        memory_md.write(self.layout, self.records())
+        memory_md.write(self.layout, self._indexed_records())
         return report
+
+    def _indexed_records(self) -> list[MemoryRecord]:
+        """The active records as the index just synced them: what MEMORY.md renders, without
+        parsing every file again under the store lock."""
+        with self._database.connect() as connection:
+            rows = SearchIndex(connection).rows(include_invalid=False)
+        return [
+            MemoryRecord(
+                name=row["name"],
+                abstract=row["abstract"],
+                type=row["type"],
+                author=row["author"],
+                created=row["created"],
+                updated=row["updated"],
+                weight=row["weight"],
+                path=self.root / row["path"],
+            )
+            for row in rows
+        ]
 
     def _log_access(self, entries: list[AccessEntry]) -> None:
         with self._database.connect() as connection:

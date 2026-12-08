@@ -1,5 +1,8 @@
 """M2 — the projection: incremental, rebuildable, and never authoritative."""
 
+import pathlib
+
+from agent_memory.core import memory_md
 from agent_memory.core.database import Database
 from agent_memory.core.recall import Recall
 from agent_memory.core.search_index import SearchIndex
@@ -86,3 +89,37 @@ def test_memory_md_budget_is_a_hard_ceiling(store):
         )
     text = store.layout.memory_index.read_text(encoding="utf-8")
     assert len(text.encode("utf-8")) <= store.config.memory_md.budget_bytes
+
+
+def test_a_sync_reads_no_file_the_index_has_read_since_its_last_change(seeded, monkeypatch):
+    """Observed live: hashing all 57k files on every write held the store lock for seconds."""
+    seeded.sync_index()
+    read = []
+    original = pathlib.Path.read_text
+
+    def counting(path, *args, **kwargs):
+        read.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", counting)
+    report = seeded.sync_index()
+
+    assert report.is_empty()
+    assert [path for path in read if path.suffix == ".md" and path.name != "MEMORY.md"] == []
+
+
+def test_memory_md_rendered_from_the_index_matches_rendering_every_file(seeded):
+    seeded.record(type="fact", abstract="Queue timeout is 20 seconds", name="timeout-old")
+    seeded.record(type="fact", abstract="Queue timeout is 30 seconds", name="timeout-new")
+    seeded.supersede("timeout-old", "timeout-new")
+    expected = memory_md.render(seeded.records(), seeded.config, str(seeded.root))
+    assert seeded.layout.memory_index.read_text(encoding="utf-8") == expected
+
+
+def test_a_file_s_records_are_found_by_path_without_a_table_scan(seeded):
+    """Observed live: removing 5.7k files scanned the records table once per file for an hour."""
+    with Database(seeded.layout).connect() as connection:
+        plan = connection.execute(
+            "EXPLAIN QUERY PLAN SELECT name FROM records WHERE path = ?", ("fact/x.md",)
+        ).fetchall()
+    assert any("records_path" in str(tuple(row)) for row in plan)
