@@ -21,12 +21,13 @@ import traceback
 from collections.abc import Callable, Iterator, Sequence
 from types import FrameType
 
-from agent_memory.core import injection, stdio
+from agent_memory.core import dreaming, injection, stdio
 from agent_memory.core.config import (
     EXECUTOR_ENV_VAR,
     MUSE_SETTINGS_ENV_VAR,
     STORE_ENV_VAR,
 )
+from agent_memory.core.locking import lock_is_held
 from agent_memory.core.store import Store
 from agent_memory.core.write_jobs import WriteJobs
 
@@ -211,6 +212,10 @@ def launch_distill(store: Store, session: str, host: str) -> bool:
         job = WriteJobs(store).enqueue(session, host, trigger_source=TRIGGER_SOURCE_HOOK)
     except OSError as exc:
         _log(store, f"distill enqueue failed: {exc}")
+        return False
+    if lock_is_held(dreaming.distill_lock_path(store, session)):
+        # A worker is distilling this session now. The job stays queued for the session's next
+        # boundary or the drain, not one more process per turn waiting behind that worker.
         return False
     command = shlex.split(store.config.executor.command)
     if not command:

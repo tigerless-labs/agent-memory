@@ -10,7 +10,8 @@ import sys
 import pytest
 from agent_memory.adapters import capture as capture_module
 from agent_memory.adapters import detached, hook_entry, moments, setup, transcript
-from agent_memory.core import injection, sessions, triggers
+from agent_memory.core import dreaming, injection, sessions, triggers
+from agent_memory.core.locking import file_lock
 from agent_memory.core.watermark import Watermark
 from agent_memory.core.write_jobs import STATE_QUEUED, WriteJobs
 
@@ -238,6 +239,18 @@ def test_the_launched_executor_resolves_from_the_install_without_path(store, mon
     executable = pathlib.Path(launched["command"][0])
     assert executable.is_file()
     assert executable.parent == pathlib.Path(sys.executable).parent
+
+
+def test_a_session_already_being_distilled_queues_the_job_without_a_new_worker(store, monkeypatch):
+    """Observed live: one waiting worker per turn, 51 queued behind one long distillation."""
+    launched = []
+    monkeypatch.setattr("subprocess.Popen", lambda command, **_: launched.append(command))
+
+    with file_lock(dreaming.distill_lock_path(store, "session-x")):
+        assert not hook_entry.launch_distill(store, "session-x", moments.HOST_CLAUDE_CODE)
+
+    assert launched == []
+    assert [job.session for job in WriteJobs(store).list((STATE_QUEUED,))] == ["session-x"]
 
 
 def test_a_failed_executor_launch_is_written_to_the_hook_log(store, monkeypatch):

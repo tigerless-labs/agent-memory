@@ -8,6 +8,7 @@ a callable supplied from outside the core (Invariant 5).
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import threading
 import time
@@ -15,7 +16,7 @@ import time
 from . import distill as distill_module
 from . import triggers, write_trace
 from .dreaming import distill_lock_path
-from .errors import MemoryStoreError
+from .errors import LockTimeoutError, MemoryStoreError
 from .locking import file_lock
 from .store import Store
 from .watermark import Watermark
@@ -27,6 +28,7 @@ REASON_SETTLED = "already distilled"
 REASON_EMPTY = "nothing to distill"
 STATUS_SUCCEEDED = "succeeded"
 STATUS_SKIPPED = "skipped"
+DRAIN_LOCK_FILENAME = "write-drain.lock"
 
 
 def run_job(store: Store, job_id: str, ask, *, owner: str = "", transport: str = "") -> dict:
@@ -46,11 +48,17 @@ def drain(
 ) -> list[dict]:
     jobs = WriteJobs(store)
     drained: list[dict] = []
-    while limit is None or len(drained) < limit:
-        claimed = jobs.claim(owner)
-        if claimed.job is None:
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(file_lock(store.layout.state_dir / DRAIN_LOCK_FILENAME, timeout=0))
+        except LockTimeoutError:
+            # One drainer empties the whole queue; every hook offers one, so a second leaves.
             return drained
-        drained.append(_run_claimed(store, claimed.job, ask, transport))
+        while limit is None or len(drained) < limit:
+            claimed = jobs.claim(owner)
+            if claimed.job is None:
+                return drained
+            drained.append(_run_claimed(store, claimed.job, ask, transport))
     return drained
 
 
