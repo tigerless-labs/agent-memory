@@ -91,6 +91,16 @@ def test_claude_code_tool_runs_return_a_structured_result(tmp_path):
     assert _after(command, "--output-format") == "json"
 
 
+def test_claude_code_tool_runs_leave_no_session_transcript(tmp_path):
+    assert "--no-session-persistence" in _command(hosts.HOST_CLAUDE_CODE, tmp_path)
+
+
+def test_claude_code_tool_runs_run_none_of_the_user_s_hooks(tmp_path):
+    """Observed live: the user's hooks and output style ran inside every distillation."""
+    settings = json.loads(_after(_command(hosts.HOST_CLAUDE_CODE, tmp_path), "--settings"))
+    assert settings == {"disableAllHooks": True, "outputStyle": "default"}
+
+
 def test_claude_code_review_server_allows_only_the_three_review_tools(tmp_path):
     review = dataclasses.replace(
         SERVER,

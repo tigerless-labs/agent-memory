@@ -45,6 +45,11 @@ BINARIES = {
 MEM_TOOL_PATTERN = "Bash(mem:*)"
 CLAUDE_NATIVE_TOOLS = "Write,Edit,NotebookEdit,WebSearch,WebFetch,Task"
 CLAUDE_STRUCTURED_OUTPUT = "json"
+# Without it every headless run leaves a transcript in ~/.claude/projects/<tmpdir>/.
+NO_SESSION_PERSISTENCE = "--no-session-persistence"
+# Otherwise the user's hooks run inside every headless run and their output style shapes its
+# answers. The rest of their settings stays loaded, so a provider or key set there still works.
+USER_SETTINGS_OFF = ["--settings", json.dumps({"disableAllHooks": True, "outputStyle": "default"})]
 CLAUDE_RESULT_TYPE = "result"
 CLAUDE_CACHE_READ = "cache_read_input_tokens"
 CLAUDE_OUTPUT = "output_tokens"
@@ -166,6 +171,7 @@ class Dialect:
     prompt_on_stdin = True
     supports_tools = False
     tools_by_default = False
+    environment: tuple[tuple[str, str], ...] = ()
 
     def tool_command(
         self,
@@ -222,6 +228,14 @@ class ClaudeCodeDialect(Dialect):
 
     supports_tools = True
     tools_by_default = True
+    # A tool call past 120 s is otherwise moved to the background; the run then ends, the
+    # server closes, and the submission is lost ("executor submitted no operations").
+    # The user's CLAUDE.md files would otherwise fill the context of every run (observed on
+    # Claude Code 2.1.339: about 5.6k tokens per call).
+    environment = (
+        ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
+        ("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"),
+    )
 
     def tool_command(self, spec, *, system_prompt, instructions_file, server, answer_file):
         configured = {
@@ -233,6 +247,8 @@ class ClaudeCodeDialect(Dialect):
         return [
             spec.binary,
             "-p",
+            NO_SESSION_PERSISTENCE,
+            *USER_SETTINGS_OFF,
             "--model",
             spec.model,
             "--strict-mcp-config",
@@ -265,6 +281,8 @@ class ClaudeCodeDialect(Dialect):
         command = [
             spec.binary,
             "-p",
+            NO_SESSION_PERSISTENCE,
+            *USER_SETTINGS_OFF,
             "--model",
             spec.model,
             "--max-turns",
@@ -1034,6 +1052,7 @@ class Host:
         environment = dict(os.environ)
         if store_root is not None:
             environment["AGENT_MEMORY_STORE"] = str(store_root)
+        environment.update(self.dialect.environment)
         environment.update(extra)
         for binary in (self.spec.binary, "mem"):
             found = shutil.which(binary)

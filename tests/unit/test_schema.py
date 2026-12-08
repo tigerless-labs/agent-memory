@@ -1,10 +1,16 @@
 """ADR-008 — a type is a schema file; the tree is a function of type and key, not a choice."""
 
+import datetime as dt
+
 import pytest
 from agent_memory.core import placement, schema
+from agent_memory.core.clock import FrozenClock
 from agent_memory.core.errors import ValidationError
 from agent_memory.core.recall import Recall
 from agent_memory.core.record import STATUS_INVALID
+from agent_memory.core.store import Store
+
+EPOCH = dt.datetime(2026, 1, 15, 9, 0, tzinfo=dt.UTC)
 
 
 def _schema(store, **overrides):
@@ -115,6 +121,21 @@ def test_add_only_types_never_overwrite_an_existing_file(store):
     second = store.record(type="event", fields={"subject": "trip"}, abstract="Second trip")
     assert first.path != second.path
     assert first.path.exists() and second.path.exists()
+
+
+class _TickingClock(FrozenClock):
+    """A real clock moves between two calls; a frozen one would hide a second reading."""
+
+    def stamp(self):
+        self.advance(microseconds=1)
+        return super().stamp()
+
+
+def test_an_add_only_memory_keeps_its_name_and_file_stem_in_step(tmp_path, config):
+    store = Store(tmp_path, config=config, clock=_TickingClock(EPOCH), agent="t")
+    store.record(type="event", fields={"subject": "trip"}, abstract="First trip")
+    second = store.record(type="event", fields={"subject": "trip"}, abstract="Second trip")
+    assert second.path.stem == second.name
 
 
 def test_depth_is_capped_by_config(store):

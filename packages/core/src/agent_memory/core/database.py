@@ -42,6 +42,9 @@ SCHEMA = (
         provenance TEXT NOT NULL
     )
     """,
+    # Every reindexed or removed file is looked up by path; without this each lookup scans the
+    # table (about 0.7 s at 52k records), so removing 5.7k files held the store lock for an hour.
+    "CREATE INDEX IF NOT EXISTS records_path ON records(path)",
     f"""
     CREATE VIRTUAL TABLE IF NOT EXISTS {SURFACE_ACTIVE} USING fts5(
         name UNINDEXED,

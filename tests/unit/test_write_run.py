@@ -163,6 +163,18 @@ def test_drain_respects_its_limit_and_leaves_the_rest_queued(store, clock):
     assert [job.session for job in remaining] == ["second"]
 
 
+def test_a_second_drain_leaves_the_queue_to_the_one_already_running(store):
+    """Observed live: every hook offered a drain, and dozens queued behind each other."""
+    _capture(store, "first")
+    WriteJobs(store).enqueue("first", "codex")
+
+    with write_run.file_lock(store.layout.state_dir / write_run.DRAIN_LOCK_FILENAME):
+        drained = write_run.drain(store, _staged_asks("first"), owner="worker-2")
+
+    assert drained == []
+    assert [job.session for job in WriteJobs(store).list((STATE_QUEUED,))] == ["first"]
+
+
 def test_a_disabled_trace_writes_no_file_and_changes_nothing_else(store):
     store.config.write.jobs.trace_enabled = False
     _capture(store)

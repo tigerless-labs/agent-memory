@@ -1,5 +1,7 @@
 """P1 — a host is a dialect, not a branch. Adding one must not touch the driver."""
 
+import json
+
 import pytest
 from agent_memory.executor import hosts
 
@@ -81,6 +83,38 @@ def test_claude_code_without_tools_loads_none_of_the_user_s_mcp_servers(tmp_path
     )
     assert "--strict-mcp-config" in command
     assert "--mcp-config" not in command
+
+
+def test_claude_code_text_runs_leave_no_session_transcript(tmp_path):
+    command = hosts.DIALECTS[hosts.HOST_CLAUDE_CODE].command(
+        _spec(hosts.HOST_CLAUDE_CODE),
+        tools_enabled=False,
+        system_prompt="reviewer",
+        max_turns=1,
+        store_root=None,
+        answer_file=tmp_path / "answer.txt",
+    )
+    assert "--no-session-persistence" in command
+    assert json.loads(command[command.index("--settings") + 1]) == {
+        "disableAllHooks": True,
+        "outputStyle": "default",
+    }
+
+
+def test_claude_code_runs_keep_slow_tool_calls_in_the_foreground(monkeypatch):
+    """Observed live: a submit past 120 s was backgrounded, the run ended and lost it."""
+    monkeypatch.delenv("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", raising=False)
+    claude = hosts.Host(_spec(hosts.HOST_CLAUDE_CODE))._environment(None, {})
+    codex = hosts.Host(_spec(hosts.HOST_CODEX))._environment(None, {})
+    assert claude["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] == "1"
+    assert "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS" not in codex
+
+
+def test_claude_code_runs_leave_the_user_s_claude_md_out(monkeypatch):
+    """Observed live: the user's global CLAUDE.md rode along into every distillation."""
+    monkeypatch.delenv("CLAUDE_CODE_DISABLE_CLAUDE_MDS", raising=False)
+    claude = hosts.Host(_spec(hosts.HOST_CLAUDE_CODE))._environment(None, {})
+    assert claude["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"
 
 
 def test_codex_is_given_write_access_to_the_store_it_must_reach(tmp_path):
