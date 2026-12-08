@@ -228,11 +228,12 @@ class Store:
             if elsewhere is not None and elsewhere.path is not None:
                 existing, moved_from = elsewhere, elsewhere.path
         if existing is not None and schema.mode == MODE_ADD_ONLY:
+            stamped = f"{placed.name}-{self.clock.stamp().lower()}"
             placed = dataclasses.replace(
                 placed,
-                name=f"{placed.name}-{self.clock.stamp().lower()}",
+                name=stamped,
                 relative_path=placed.relative_path.with_name(
-                    f"{placed.name}-{self.clock.stamp().lower()}{placed.relative_path.suffix}"
+                    f"{stamped}{placed.relative_path.suffix}"
                 ),
             )
             target = self.root / placed.relative_path
