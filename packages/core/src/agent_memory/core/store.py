@@ -7,6 +7,7 @@ decides update versus replacement (ADR-009), and reprojects. Nothing here delete
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import hashlib
 import os
 import pathlib
@@ -24,6 +25,7 @@ from .embeddings import Embedder, create_embedder
 from .errors import FieldError, NotFoundError, ValidationError
 from .indexer import Indexer, IndexReport
 from .locking import store_lock
+from .manifest import Manifest
 from .paths import StoreLayout
 from .record import MemoryRecord
 from .schema import MODE_ADD_ONLY, SOURCE_MENU, MemorySchema, SchemaRegistry, source_of
@@ -703,7 +705,12 @@ class Store:
     def find(self, name: str) -> MemoryRecord | None:
         with self._database.connect() as connection:
             row = SearchIndex(connection).row(name)
-        path = (self.root / str(row["path"])) if row else self._scan_for(name)
+            indexed = (
+                {}
+                if row
+                else Manifest(connection, self.config.index.hash_prefix_length).indexed_at()
+            )
+        path = (self.root / str(row["path"])) if row else self._scan_for(name, indexed)
         return self._at(path) if path is not None else None
 
     def records(self, include_invalid: bool = False) -> list[MemoryRecord]:
@@ -743,8 +750,17 @@ class Store:
             return None
         return MemoryRecord.from_file(path)
 
-    def _scan_for(self, name: str) -> pathlib.Path | None:
+    def _scan_for(self, name: str, indexed: dict[str, str] | None = None) -> pathlib.Path | None:
+        """Only a file the index has not read since it last changed can hold a name the index
+        lacks, so the scan parses just those: parsing every file costs seconds per lookup."""
+        read_at = {
+            path: dt.datetime.fromisoformat(at).timestamp() for path, at in (indexed or {}).items()
+        }
+        prefix = len(str(self.layout.root)) + 1
         for path in self.layout.truth_files():
+            seen = read_at.get(str(path)[prefix:].replace(os.sep, "/"))
+            if seen is not None and path.stat().st_mtime <= seen:
+                continue
             record = self._at(path)
             if record is not None and record.name == name:
                 return path
