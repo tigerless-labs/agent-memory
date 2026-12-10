@@ -567,6 +567,20 @@ def test_doctor_reports_an_unhealthy_job_queue(cli, clock):
     assert "1 dead" in checks["WRITE_JOBS_DEGRADED"]["detail"]
 
 
+def test_doctor_text_output_names_every_check(cli, capsys, tmp_path):
+    argv = ("doctor", "--host", "claude-code", "--no-live")
+    argv += ("--settings", str(tmp_path / "missing-settings.json"))
+    payload = cli(*argv, expect=EXIT_ERROR)
+
+    assert main(["--store", str(cli.root), *argv]) == EXIT_ERROR
+    text = capsys.readouterr().out
+    assert "score=" not in text
+    for check in payload["checks"]:
+        mark = "ok" if check["ok"] else "FAIL"
+        assert f"[{mark}] {check['code']}" in text
+        assert check["detail"] in text
+
+
 def _run_one_job(root: str, job_id: str, owner: str, output) -> None:
     store = Store(root)
 
