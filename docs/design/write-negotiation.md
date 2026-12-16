@@ -37,9 +37,11 @@ must not retry malformed calls indefinitely.
 | Muse Code | The isolated host CLI, one headless run per batch | A required per-batch stdio MCP adapter selected as Muse's complete toolset |
 
 The endpoint, Claude Code and Codex transports send the distillation instructions and type table
-as the system prompt and the batch's reconcile sheet and conversation as the user message,
-constant material first so prefixes stay cacheable. Hermes and Muse preserve the same order in one
-prompt file because their CLIs have no system-prompt replacement flag. No transport carries tool semantics
+as the system prompt, constant material first so prefixes stay cacheable. The batch's reconcile
+sheet and conversation follow them, fenced, in the same system prompt, and the user message is only
+the task: a conversation that ends on a user question, sent as the prompt, was answered in prose
+instead of distilled, ending the run with no submission. Hermes and Muse preserve the same order in one prompt file because their CLIs
+have no system-prompt replacement flag. No transport carries tool semantics
 (Invariant 8). On a host transport the toolkit state crosses the process boundary through the
 batch's private scratch directory: seeded before the run, absorbed after it.
 

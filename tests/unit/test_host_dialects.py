@@ -117,6 +117,13 @@ def test_claude_code_runs_leave_the_user_s_claude_md_out(monkeypatch):
     assert claude["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] == "1"
 
 
+def test_claude_code_runs_get_no_advisor(monkeypatch):
+    """Observed live: a user's advisorModel was about half of each distillation's cost."""
+    monkeypatch.delenv("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", raising=False)
+    claude = hosts.Host(_spec(hosts.HOST_CLAUDE_CODE))._environment(None, {})
+    assert claude["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] == "1"
+
+
 def test_codex_is_given_write_access_to_the_store_it_must_reach(tmp_path):
     store = tmp_path / "store"
     command = hosts.DIALECTS[hosts.HOST_CODEX].command(

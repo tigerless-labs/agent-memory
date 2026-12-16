@@ -36,7 +36,7 @@ HOST_CODEX = "codex"
 HOST_HERMES = "hermes"
 HOST_MUSE_CODE = "muse-code"
 
-DEFAULT_MODEL = "claude-haiku-4-5-20251001"
+DEFAULT_MODEL = "claude-haiku-5-5"
 BINARIES = {
     HOST_CLAUDE_CODE: ("claude", DEFAULT_MODEL),
     HOST_CODEX: ("codex", "gpt-5.6-sol"),
@@ -234,9 +234,11 @@ class ClaudeCodeDialect(Dialect):
     # server closes, and the submission is lost ("executor submitted no operations").
     # The user's CLAUDE.md files would otherwise fill the context of every run (observed on
     # Claude Code 2.1.339: about 5.6k tokens per call).
+    # A user's advisorModel otherwise lends the run an advisor: half its cost, no faster (2.1.348).
     environment = (
         ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
         ("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"),
+        ("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1"),
     )
 
     def tool_command(self, spec, *, system_prompt, instructions_file, server, answer_file):

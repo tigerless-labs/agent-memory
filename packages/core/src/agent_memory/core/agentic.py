@@ -61,7 +61,7 @@ def negotiate(
 
 
 def _converse(kit: toolkit.WriteToolkit, brief: prompts.Brief, ask: ToolReasoner) -> Outcome:
-    summary = ask.converse(brief.tool_system(), brief.material, kit)
+    summary = ask.converse(brief.tool_system(), brief.tool_material(), kit)
     errors = []
     if kit.submission is None:
         reason = "executor submitted no operations"
