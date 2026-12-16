@@ -61,12 +61,13 @@ def negotiate(
 
 
 def _converse(kit: toolkit.WriteToolkit, brief: prompts.Brief, ask: ToolReasoner) -> Outcome:
-    ask.converse(brief.tool_system(), brief.material, kit)
-    errors = (
-        []
-        if kit.submission is not None
-        else [FieldError("response", "executor submitted no operations")]
-    )
+    summary = ask.converse(brief.tool_system(), brief.material, kit)
+    errors = []
+    if kit.submission is None:
+        reason = "executor submitted no operations"
+        if summary:
+            reason = f"{reason} ({summary})"[: kit.store.config.write.jobs.error_max_chars]
+        errors.append(FieldError("response", reason))
     return Outcome(list(kit.submission or []), errors, kit.sheet, len(kit.calls), kit.transcript())
 
 

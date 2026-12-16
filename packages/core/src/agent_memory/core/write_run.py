@@ -18,9 +18,10 @@ from . import triggers, write_trace
 from .dreaming import distill_lock_path
 from .errors import LockTimeoutError, MemoryStoreError
 from .locking import file_lock
+from .redaction import redact
 from .store import Store
 from .watermark import Watermark
-from .write_jobs import STATE_RUNNING, WriteJob, WriteJobs
+from .write_jobs import STATE_FAILED, STATE_RUNNING, WriteJob, WriteJobs
 from .write_trace import WriteTrace
 
 REASON_DISTILLED = "distilled"
@@ -58,7 +59,19 @@ def drain(
             claimed = jobs.claim(owner)
             if claimed.job is None:
                 return drained
-            drained.append(_run_claimed(store, claimed.job, ask, transport))
+            job = claimed.job
+            try:
+                result = _run_claimed(store, job, ask, transport)
+            except Exception as error:
+                message = redact(f"{type(error).__name__}: {error}")
+                result = {
+                    "job": job.id,
+                    "session": job.session,
+                    "status": STATE_FAILED,
+                    "error": message[: store.config.write.jobs.error_max_chars],
+                    "trace": job.trace,
+                }
+            drained.append(result)
     return drained
 
 

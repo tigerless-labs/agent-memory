@@ -22,6 +22,7 @@ from .manage import Manage
 from .pending import Pending
 from .store import Store
 from .watermark import Mark, Watermark
+from .write_jobs import STATE_CANCELLED, STATE_DEAD, WriteJobs
 
 STATE_VERSION = 1
 STATUS_IDLE = "idle"
@@ -63,10 +64,33 @@ def completed_sessions(store: Store) -> dict[str, Mark]:
 
 
 def write_is_settled(store: Store) -> bool:
+    return write_status(store)[0]
+
+
+def write_status(store: Store) -> tuple[bool, dict[str, int]]:
+    pending = Pending(store.layout)
+    settled = not (pending.sessions() or pending.redistill_sessions())
     watermark = Watermark(store.layout, store.clock)
-    if Pending(store.layout).sessions() or Pending(store.layout).redistill_sessions():
-        return False
-    return all(watermark.read(session).backlog() == 0 for session in watermark.sessions())
+    backlog = {
+        session: count
+        for session in watermark.sessions()
+        if (count := watermark.read(session).backlog())
+    }
+    if not backlog:
+        return settled, {}
+    jobs = WriteJobs(store).list()
+    latest = {job.session: job.created_at for job in jobs}
+    blocking = {
+        job.session
+        for job in jobs
+        if job.created_at == latest[job.session] and job.state not in (STATE_DEAD, STATE_CANCELLED)
+    }
+    abandoned = {
+        session: count
+        for session, count in backlog.items()
+        if session in latest and session not in blocking
+    }
+    return settled and len(abandoned) == len(backlog), abandoned
 
 
 def claim_due(

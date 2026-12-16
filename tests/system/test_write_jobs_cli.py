@@ -368,6 +368,48 @@ def test_the_host_transport_traces_its_tool_calls_end_to_end(
     assert applied == [record.name for record in store.records()]
 
 
+@pytest.mark.parametrize("has_text", [True, False])
+def test_missing_claude_submission_reports_redacted_result_in_error_and_trace(
+    store, cli, tmp_path, monkeypatch, python_executable, has_text
+):
+    _capture(store)
+    job = WriteJobs(store).enqueue("boundary", "claude-code")
+    binary = _fake_host(python_executable, tmp_path)
+    monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("FAKE_HOST_SCRIPT", "[]")
+    monkeypatch.setenv("FAKE_HOST_LOG", str(tmp_path / "host-log.jsonl"))
+    result = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "num_turns": 3,
+        "permission_denials": [{"tool_input": "private arguments"}],
+        "stop_reason": "end_turn",
+    }
+    if has_text:
+        result["result"] = "No action. token=private-value " + "x" * 600 + "private tail"
+    monkeypatch.setenv("FAKE_HOST_RESULT", json.dumps(result))
+
+    error = cli("distill", "--job", job.id, "--source-host", "claude-code", expect=EXIT_INVALID)
+    events = cli("jobs", "show", job.id, "--trace")["trace"]
+
+    reason = error["errors"][0]["reason"]
+    assert "executor submitted no operations" in reason
+    for key in ("subtype", "num_turns", "stop_reason"):
+        assert f"{key}={result[key]}" in reason
+    assert f"permission_denials={len(result['permission_denials'])}" in reason
+    if has_text:
+        assert "No action. token=[REDACTED]" in reason
+    else:
+        assert "text=''" in reason
+    assert "private" not in reason
+    assert events[-1]["event"] == "error"
+    assert events[-1]["kind"] == "ValidationError"
+    assert reason in events[-1]["message"]
+    assert "private" not in pathlib.Path(job.trace).read_text(encoding="utf-8")
+    assert Watermark(store.layout).read(job.session).distilled == 0
+
+
 def test_jobs_show_refuses_an_id_that_could_name_another_file(cli):
     cli("jobs", "show", "../escape", expect=EXIT_INVALID)
     cli("jobs", "retry", "../escape", expect=EXIT_INVALID)
@@ -434,7 +476,7 @@ child.wait()
 with open(os.environ["FAKE_HOST_LOG"], "a", encoding="utf-8") as log:
     record = {{"argv": argv, "executor": os.environ.get("AGENT_MEMORY_EXECUTOR")}}
     log.write(json.dumps(record) + "\\n")
-print("done")
+print(os.environ.get("FAKE_HOST_RESULT", "done"))
 """
 
 

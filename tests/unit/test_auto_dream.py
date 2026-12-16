@@ -14,6 +14,7 @@ from agent_memory.core.errors import ReasonerUnavailableError
 from agent_memory.core.locking import file_lock
 from agent_memory.core.manage import Manage
 from agent_memory.core.watermark import Watermark
+from agent_memory.core.write_jobs import WriteJobs
 
 
 def _complete(store, session: str, items: list[str] | None = None) -> None:
@@ -68,6 +69,29 @@ def test_any_unfinished_write_delays_a_due_dream(store):
 
     assert result.claim is None
     assert result.reason == "write pipeline not settled"
+
+
+def test_only_the_latest_dead_or_cancelled_job_unblocks_dream(store, clock, capsys):
+    _enough(store)
+    store.config.write.jobs.max_attempts = 1
+    jobs = WriteJobs(store)
+    for session in ("dead", "cancelled"):
+        capture.capture(store, session, ["user: unfinished"], source="pause")
+    jobs.enqueue("dead", "codex")
+    jobs.fail(jobs.claim("worker").job, "unavailable")
+    jobs.cancel(jobs.enqueue("cancelled", "codex").id)
+
+    assert cli_main(["--store", str(store.root), "--json", "dream-status"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["write_settled"] is True
+    assert status["abandoned_sessions"] == {"dead": 1, "cancelled": 1}
+    clock.advance(seconds=1)
+    retry = jobs.enqueue("dead", "codex")
+    assert not dreaming.write_is_settled(store)
+    jobs.cancel(retry.id)
+    claim = dreaming.claim_due(store, moments.HOST_CODEX).claim
+    assert claim is not None
+    assert set(claim.sessions).isdisjoint(status["abandoned_sessions"])
 
 
 def test_worker_success_resets_baseline_and_preserves_time_gate(store, clock):

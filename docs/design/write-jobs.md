@@ -35,17 +35,19 @@ a hook.
 
 Every job run appends one JSONL trace: the run's target and transport, each batch and round,
 every tool call as an argument digest and length, applied and rejected operations with their
-field errors, repair rounds, usage when the reasoner reports it, and the finish counts. Every
-string passes redaction before it is written and again when it is read back; bodies are
-digested unless explicitly enabled; the trace stops at its size bound and expires with the
-retention period. The trace records what a run did; it is runtime state, not memory truth.
+field errors, repair rounds, reported usage, and finish counts. When Claude Code succeeds
+without an accepted submission, the validation error and trace include the result subtype,
+turn and permission denial counts, stop reason, and a short redacted answer excerpt.
+Tool arguments stay digested unless explicitly enabled. Strings are redacted on write and
+read. Traces are runtime state bounded by size and retention.
 
 ## Surface
 
 The hook enqueues before it spawns the detached worker, which runs that one job; a failed
 spawn leaves the job queued for the next opportunity. SessionStart and empty boundaries —
 where Dream recovery already runs — launch one detached drain worker when due jobs exist.
-`mem distill --job` and `--drain` run the same path a hook spawn runs; `mem jobs` lists,
+Single-job failures propagate. A drain reports each failure with a redacted error and
+continues through due jobs so one failure cannot starve later work. `mem jobs` lists,
 inspects — with the job's trace on request — retries, cancels, and collects; doctor reports
 dead, failed, and lease-expired jobs, plus quarantined job files. There is no resident service
 and no supervisor: lease expiry and re-entry do the recovery.

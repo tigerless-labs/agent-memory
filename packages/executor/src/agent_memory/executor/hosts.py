@@ -26,6 +26,7 @@ from collections.abc import Callable
 
 from agent_memory.core import observation
 from agent_memory.core.config import MUSE_SETTINGS_ENV_VAR
+from agent_memory.core.redaction import redact
 
 from . import muse_namespaces
 from .credentials import VertexCredentials
@@ -105,6 +106,7 @@ class HostResult:
     error: str = ""
     usage: HostUsage | None = None
     phases: HostPhases | None = None
+    summary: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -297,8 +299,11 @@ class ClaudeCodeDialect(Dialect):
         return command + ["--system-prompt", system_prompt or BARE_SYSTEM_PROMPT]
 
     def answer(self, stdout: str, answer_file: pathlib.Path) -> str:
-        text = (_claude_result(stdout) or {}).get("result")
-        return text.strip() if isinstance(text, str) else stdout.strip()
+        result = _claude_result(stdout)
+        if result is None:
+            return stdout.strip()
+        text = result.get("result")
+        return text.strip() if isinstance(text, str) else ""
 
     def usage(self, stdout: str) -> HostUsage | None:
         result = _claude_result(stdout) or {}
@@ -1014,6 +1019,21 @@ class Host:
             stdout=completed.stdout,
             stderr=completed.stderr,
         )
+        summary = ""
+        if self.spec.name == HOST_CLAUDE_CODE:
+            result = _claude_result(completed.stdout) or {}
+            subtype = result.get("subtype")
+            is_error = result.get("is_error") is True
+            if is_error or ("subtype" in result and subtype != "success"):
+                status = result.get("api_error_status")
+                detail = redact(f"is_error={is_error} subtype={subtype} api_error_status={status}")
+                return HostResult("", False, elapsed, detail[:ERROR_EXCERPT])
+            denials = result.get("permission_denials")
+            summary = redact(
+                f"subtype={subtype} num_turns={_count(result.get('num_turns'))} "
+                f"permission_denials={len(denials) if isinstance(denials, list) else 0} "
+                f"stop_reason={result.get('stop_reason')}"
+            )[:ERROR_EXCERPT]
         if completed.returncode != 0:
             detail = (completed.stderr.strip() or completed.stdout.strip())[:ERROR_EXCERPT]
             if (
@@ -1043,6 +1063,7 @@ class Host:
             elapsed,
             usage=self.dialect.usage(completed.stdout),
             phases=phases,
+            summary=summary,
         )
 
     def _environment(
