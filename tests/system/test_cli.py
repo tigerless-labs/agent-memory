@@ -176,6 +176,36 @@ def test_a_batch_of_memories_is_written_in_one_call(cli, tmp_path):
     assert len(names) == 2
 
 
+def test_same_subject_in_different_scopes_survives_batch_and_rebuild(cli, tmp_path):
+    entries = [
+        ("fact", "atlas", "Weekly reports use Chinese"),
+        ("fact", "beacon", "Weekly reports use English"),
+        ("decision", "atlas", "Weekly reports will include both languages"),
+    ]
+    batch = tmp_path / "reports.jsonl"
+    batch.write_text(
+        "\n".join(
+            json.dumps({
+                "type": kind,
+                "fields": {"project": project, "subject": "report-language"},
+                "abstract": abstract,
+            })
+            for kind, project, abstract in entries
+        ),
+        encoding="utf-8",
+    )
+    result = cli("record", "--batch", str(batch))
+    assert not result["rejected"]
+    names = [r["name"] for r in result["written"]]
+    assert len(set(names)) == len(entries)
+
+    cli("rebuild")
+    for (kind, project, abstract), name in zip(entries, names, strict=True):
+        assert cli("read", name)["abstract"] == abstract
+        hits = cli("recall", "weekly reports", "--scope", f"{kind}/{project}")["hits"]
+        assert [hit["name"] for hit in hits] == [name]
+
+
 @pytest.mark.parametrize(
     ("invalid", "field"),
     [

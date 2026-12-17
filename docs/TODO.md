@@ -40,9 +40,6 @@
   evidence; Haiku 4.5 and Gemini 2.5 Flash set one on about half their first submissions, which
   costs a turn. Decide whether the Store accepts announced effective dates; a schema description
   alone did not change model behaviour.
-- A decision and a fact with the same key fields derive the same name: the second write is
-  refused, and the text repair folded the decision into the fact (observed live with Codex,
-  2026-10-14). Names, or the collision rule, need to account for type.
 - Measure native-tool distillation on real boundaries and a write-side benchmark round. On one
   fixed supersede scenario, Haiku took a median 14 s in one process against 33 s for the text
   protocol (evidence: experiments/runs/native-tools-latency).

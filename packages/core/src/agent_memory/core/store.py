@@ -73,6 +73,66 @@ class _Prepared:
     predecessor: MemoryRecord | None
 
 
+class _WriteNames:
+    """Resolve names against the current batch's Markdown, ahead of the projection."""
+
+    def __init__(self, store: Store):
+        self.store = store
+        self.schemas: dict[str, MemorySchema] | None = None
+        self.key_by_name: dict[str, tuple[str, ...]] = {}
+        self.paths_by_key: dict[tuple[str, ...], dict[str, pathlib.Path | None]] = {}
+        self.ordinals: dict[str, int] = {}
+
+    @staticmethod
+    def _key(schema: MemorySchema, fields: dict[str, str]) -> tuple[str, ...]:
+        return (schema.type, *(fields.get(k, "").lower() for k in schema.key))
+
+    def remember(self, record: MemoryRecord) -> None:
+        if self.schemas is None:
+            return
+        if old := self.key_by_name.get(record.name):
+            del self.paths_by_key[old][record.name]
+        schema = self.schemas.get(record.type)
+        key = self._key(schema, record.fields) if schema else (record.type,)
+        self.key_by_name[record.name] = key
+        paths = self.paths_by_key.setdefault(key, {})
+        paths[record.name] = record.path if record.is_active() else None
+
+    def resolve(
+        self, schema: MemorySchema, placed: placement.Placement, *, successor: bool
+    ) -> placement.Placement:
+        if self.schemas is None:
+            self.schemas = self.store.schemas.load()
+            for record in self.store.records(include_invalid=True):
+                self.remember(record)
+
+        matches = self.paths_by_key.get(self._key(schema, placed.fields))
+        if matches and not successor:
+            active = [(name, path) for name, path in matches.items() if path is not None]
+            if len(active) != 1:
+                raise ValidationError([FieldError("name", "key has no unique active memory")])
+            name, path = active[0]
+            return dataclasses.replace(
+                placed, name=name, relative_path=path.relative_to(self.store.root)
+            )
+
+        limit = self.store.config.storage.slug_max_length
+        ordinal = self.ordinals.get(placed.name, FIRST_SUCCESSOR_ORDINAL)
+        name = placed.name
+        target = self.store.root / placed.relative_path
+        while name in self.key_by_name or target.with_stem(name).exists():
+            suffix = f"-{ordinal}"
+            stem = placed.name[: max(0, limit - len(suffix))].rstrip("-")
+            if not stem:
+                raise ValidationError([FieldError("name", "no room for a distinct name")])
+            name = stem + suffix
+            self.ordinals[placed.name] = ordinal
+            ordinal += 1
+        return dataclasses.replace(
+            placed, name=name, relative_path=placed.relative_path.with_stem(name)
+        )
+
+
 @dataclasses.dataclass(frozen=True)
 class BatchResult:
     written: list[MemoryRecord]
@@ -150,10 +210,11 @@ class Store:
         if not specs:
             return BatchResult(written=written, rejected=rejected)
         with store_lock(self.layout):
+            names = _WriteNames(self)
             try:
                 for index, spec in enumerate(specs):
                     try:
-                        record, changed = self._write_one(_known_fields(spec))
+                        record, changed = self._write_one(_known_fields(spec), names)
                         written.append(record)
                         for path, original in changed.items():
                             snapshots.setdefault(path, original)
@@ -172,22 +233,30 @@ class Store:
         Each item is prepared by the same code the write uses, so a check and a write can
         only disagree where siblings in one batch interact or the store changes in between."""
         rejected: list[Rejected] = []
+        names = _WriteNames(self)
         for index, spec in enumerate(specs):
             try:
-                self._prepare(_known_fields(spec), archive_excerpts=False)
+                self._prepare(_known_fields(spec), archive_excerpts=False, names=names)
             except ValidationError as error:
                 rejected.append(Rejected(index=index, errors=list(error.errors)))
         return rejected
 
     def _write_one(
-        self, spec: dict[str, object]
+        self, spec: dict[str, object], names: _WriteNames | None = None
     ) -> tuple[MemoryRecord, dict[pathlib.Path, bytes | None]]:
         """One malformed item is one rejection: a batch is many memories, and the rest of
         them reaching disk is what keeps a single stray key from costing a conversation."""
-        prepared = self._prepare(spec, archive_excerpts=True)
-        return self._persist(prepared)
+        prepared = self._prepare(spec, archive_excerpts=True, names=names or _WriteNames(self))
+        record, changed = self._persist(prepared)
+        if names is not None:
+            names.remember(record)
+            if prepared.predecessor is not None:
+                names.remember(prepared.predecessor)
+        return record, changed
 
-    def _prepare(self, spec: dict[str, object], *, archive_excerpts: bool) -> _Prepared:
+    def _prepare(
+        self, spec: dict[str, object], *, archive_excerpts: bool, names: _WriteNames
+    ) -> _Prepared:
         schema = self.schemas.require(str(spec.get("type") or ""))
         if not str(spec.get("abstract") or "").strip():
             raise ValidationError([FieldError("abstract", "required")])
@@ -209,22 +278,20 @@ class Store:
             fallback=str(spec.get("abstract") or "") or None,
         )
         supersedes = str(spec.get("supersedes") or "") or None
-        derived_name = not spec.get("name")
-        if (
-            supersedes
-            and derived_name
-            and (placed.name == supersedes or (self.root / placed.relative_path).exists())
-        ):
-            placed = self._successor_placement(placed)
+        implicit = not spec.get("name") and (schema.mode != MODE_ADD_ONLY or bool(supersedes))
+        if implicit:
+            placed = names.resolve(schema, placed, successor=bool(supersedes))
         target = self.root / placed.relative_path
         if self.layout.type_of(target) != schema.type:
             raise ValidationError([FieldError("path", "memory must belong to this store")])
         existing = self._at(target)
         moved_from: pathlib.Path | None = None
-        if existing is None:
+        if existing is None and not implicit:
             elsewhere = self.find(placed.name)
             if elsewhere is not None and elsewhere.path is not None:
-                existing, moved_from = elsewhere, elsewhere.path
+                existing = elsewhere
+                if schema.mode != MODE_ADD_ONLY:
+                    moved_from = elsewhere.path
         if existing is not None and schema.mode == MODE_ADD_ONLY:
             placed = dataclasses.replace(
                 placed,
@@ -304,17 +371,6 @@ class Store:
             raise
         candidate.source_hash = hashlib.sha256(payload).hexdigest()
         return candidate, snapshots
-
-    def _successor_placement(self, placed: placement.Placement) -> placement.Placement:
-        """A successor with the same key as its predecessor keeps the key and takes the next
-        free ordinal; the predecessor keeps its name, so nothing that cites it breaks."""
-        ordinal = FIRST_SUCCESSOR_ORDINAL
-        while True:
-            name = f"{placed.name}-{ordinal}"
-            path = placed.relative_path.with_name(f"{name}{placed.relative_path.suffix}")
-            if self.find(name) is None and not (self.root / path).exists():
-                return dataclasses.replace(placed, name=name, relative_path=path)
-            ordinal += 1
 
     def _enforce_update_only(self, existing: MemoryRecord, candidate: MemoryRecord) -> None:
         """An in-place write may change how a fact is described, never the fact itself."""

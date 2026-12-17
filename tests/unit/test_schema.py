@@ -59,6 +59,121 @@ def test_the_same_key_resolves_to_the_same_path_whatever_the_wording(store):
     assert first.path.relative_to(store.root).parts[:2] == ("decision", "agent-memory")
 
 
+@pytest.mark.parametrize(("kind", "project"), [("fact", "beacon"), ("decision", "atlas")])
+def test_a_matching_stem_alone_does_not_move_or_update_a_memory(store, kind, project):
+    first = store.record(
+        type="fact",
+        fields={"project": "atlas", "subject": "report language"},
+        abstract="Weekly reports use Chinese",
+        body="Use the Atlas template.",
+        provenance=["Atlas handbook"],
+    )
+    original = first.path.read_bytes()
+    other = {
+        "type": kind,
+        "fields": {"project": project, "subject": "report language"},
+        "abstract": "Weekly reports use English",
+        "body": "Use the English template.",
+        "links": [first.name],
+    }
+    assert store.check_many([other]) == []
+    second = store.record(**other)
+    assert second.name != first.name
+    assert second.provenance == []
+    assert first.path.read_bytes() == original
+    assert store.rebuild_index().dangling_links == ()
+    retry = store.record(**{**other, "abstract": "English for weekly reports"})
+    assert (retry.name, retry.path) == (second.name, second.path)
+    assert store.find(first.name).path == first.path
+    assert store.find(second.name).links == [first.name]
+
+
+def test_superseding_a_disambiguated_name_never_reclaims_the_other_project(store):
+    fields = {"project": "beacon", "subject": "language"}
+    first = store.record(
+        type="fact", fields={"project": "atlas", "subject": "language"}, abstract="Chinese"
+    )
+    previous = store.record(type="fact", fields=fields, abstract="English")
+    new = store.record(type="fact", fields=fields, abstract="French", supersedes=previous.name)
+    assert store.find(first.name).abstract == first.abstract
+    assert store.find(previous.name).superseded_by == new.name
+    assert store.record(type="fact", fields=fields, abstract="French").name == new.name
+
+
+def test_case_insensitive_keys_keep_distinct_unicode_words(store):
+    for subject in ("Maße", "Masse"):
+        store.record(type="fact", fields={"subject": subject}, abstract=subject)
+    assert {r.abstract for r in store.records()} == {"Maße", "Masse"}
+
+
+def test_an_add_only_collision_leaves_the_original_memory_in_place(store):
+    fields = {"subject": "status"}
+    fact = store.record(type="fact", fields=fields, abstract="Current status")
+    event = store.record(type="event", fields=fields, abstract="Status change")
+    assert event.name != fact.name
+    assert store.find(fact.name).path == fact.path
+
+
+def test_automatic_names_compare_each_field_even_when_the_joined_key_is_identical(store):
+    definition = _schema(store, type="note", key=("project", "topic_id", "subject"))
+    store.schemas.path_for("note").write_text(schema.render(definition), encoding="utf-8")
+    specs = [
+        {"type": "note", "fields": {"topic_id": topic, "subject": subject}, "abstract": topic}
+        for topic, subject in [("status", "report language"), ("status report", "language")]
+    ]
+    batch = store.record_many([*specs, *reversed(specs)])
+    assert not batch.rejected
+    first, second, again_second, again_first = batch.written
+    assert first.name != second.name
+    assert (again_first.name, again_second.name) == (first.name, second.name)
+    assert {r.abstract for r in store.records()} == {s["abstract"] for s in specs}
+
+
+def test_an_implicit_retry_keeps_its_name_when_the_shorter_name_becomes_available(store):
+    common = {"type": "fact", "abstract": "Use the project language"}
+    first = store.record(**common, fields={"project": "atlas", "subject": "language"})
+    fields = {"project": "beacon", "subject": "language"}
+    second = store.record(**common, fields=fields)
+    assert first.name != second.name
+    first.path.unlink()
+    store.rebuild_index()
+    retry = store.record(**common, fields=fields)
+    assert (retry.name, retry.path) == (second.name, second.path)
+    assert [r.name for r in store.records()] == [second.name]
+
+
+def test_a_named_move_changes_which_key_can_reuse_the_name_in_the_same_batch(store):
+    atlas = {"type": "fact", "fields": {"project": "atlas", "subject": "format"}, "abstract": "A"}
+    beacon = {**atlas, "fields": {"project": "beacon", "subject": "format"}, "abstract": "B"}
+    original = store.record(**atlas, name="reports")
+    store.layout.index_db.unlink()
+    result = store.record_many([atlas, {**beacon, "name": original.name}, beacon, atlas])
+    assert not result.rejected
+    before, moved, retry, fresh = result.written
+    assert before.name == moved.name == retry.name == original.name
+    assert fresh.name != original.name
+    assert store.find(original.name).fields == beacon["fields"]
+    assert store.find(fresh.name).fields == atlas["fields"]
+
+
+def test_an_ambiguous_automatic_update_requires_a_name(store):
+    spec = {"type": "fact", "fields": {"subject": "language"}, "abstract": "English"}
+    for name in ("first", "second"):
+        store.record(name=name, **spec)
+    with pytest.raises(ValidationError, match="name"):
+        store.record(**{**spec, "abstract": "Chinese"})
+    assert [r.abstract for r in store.records()] == ["English", "English"]
+
+
+def test_colliding_names_stay_within_the_slug_budget(store):
+    subject = "a" * store.config.storage.slug_max_length
+    first = store.record(type="fact", fields={"project": "a", "subject": subject}, abstract="A")
+    second = store.record(type="fact", fields={"project": "b", "subject": subject}, abstract="B")
+    assert first.name != second.name
+    assert len(second.name) <= store.config.storage.slug_max_length
+    assert first.path.exists() and second.path.exists()
+
+
 def test_a_free_field_never_becomes_a_directory(store):
     written = store.record(
         type="decision",
