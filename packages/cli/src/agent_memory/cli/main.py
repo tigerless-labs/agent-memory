@@ -721,6 +721,7 @@ def _dream_status(store: Store, args: argparse.Namespace) -> dict[str, object]:
         "sessions_since": len(complete - covered),
         "write_settled": settled,
         "abandoned_sessions": abandoned,
+        "pending_leftovers": pending.Pending(store.layout).leftovers(),
     }
 
 

@@ -53,8 +53,7 @@ class ClaimResult:
 def completed_sessions(store: Store) -> dict[str, Mark]:
     """Distinct durable sessions whose captured Write work has completely settled."""
     watermark = Watermark(store.layout, store.clock)
-    pending = Pending(store.layout)
-    blocked = set(pending.sessions()) | set(pending.redistill_sessions())
+    blocked = set(Pending(store.layout).redistill_sessions())
     found: dict[str, Mark] = {}
     for session in watermark.sessions():
         mark = watermark.read(session)
@@ -68,8 +67,9 @@ def write_is_settled(store: Store) -> bool:
 
 
 def write_status(store: Store) -> tuple[bool, dict[str, int]]:
-    pending = Pending(store.layout)
-    settled = not (pending.sessions() or pending.redistill_sessions())
+    # Leftover operations do not block: only that session's next backlog retries them, so on a
+    # finished session nothing would ever clear them. Redistill requests are real work and do.
+    settled = not Pending(store.layout).redistill_sessions()
     watermark = Watermark(store.layout, store.clock)
     backlog = {
         session: count
