@@ -2,7 +2,7 @@
 
 import pytest
 from agent_memory.adapters import capture as capture_module
-from agent_memory.core import sessions
+from agent_memory.core import migrate, sessions
 from agent_memory.core.errors import ValidationError
 from agent_memory.core.recall import Recall
 
@@ -11,6 +11,26 @@ LINES = [
     "assistant: Glad you got to it. The follow-up I mentioned was 'My Octopus Teacher'.",
     "user: Right, and the ticket for the aquarium talk was 42 dollars.",
 ]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_plain_session_preserves_message_indices(store, legacy, newline):
+    text = "before\u2028assistant: still user\u2029next\x85end"
+    transcript = newline.join([f"user: {text}", "", "assistant: reply"])
+    if legacy:
+        path = store.layout.sessions / "chat.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(transcript.encode())
+        migrate.migrate(store.root)
+        assert not migrate.needs_migration(store.root)
+    else:
+        store.archive.append_session("chat", transcript)
+
+    messages = sessions.resolve(store.layout, sessions.Pointer("chat", 0, 1))
+    assert [(m.role, m.text) for m in messages] == [("user", text), ("assistant", "reply")]
+    following = store.archive.append_session("chat", ["user: done"])
+    assert following.start == 2
 
 
 def test_appending_a_session_numbers_messages_from_where_the_last_append_stopped(store):

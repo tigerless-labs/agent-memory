@@ -97,7 +97,7 @@ def migrate(root: pathlib.Path) -> MigrationReport:
         path.unlink()
         moved.append(target.relative_to(root).as_posix())
     for path in _legacy_sessions(root):
-        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        lines = sessions.plain_messages(path.read_text(encoding="utf-8"))
         sessions.append(store.layout, path.stem, lines, store.clock)
         path.unlink()
         moved.append(sessions.session_path(store.layout, path.stem).relative_to(root).as_posix())

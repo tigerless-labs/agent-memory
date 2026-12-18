@@ -101,6 +101,11 @@ def session_name(path: pathlib.Path) -> str:
     return path.stem
 
 
+def plain_messages(text: str) -> list[str]:
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return [line for line in normalized.split("\n") if line.strip()]
+
+
 def split_role(line: str) -> tuple[str, str]:
     head, separator, tail = line.partition(ROLE_SEPARATOR)
     if separator and head.strip().lower() in KNOWN_ROLES:
