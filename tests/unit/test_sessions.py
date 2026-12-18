@@ -120,3 +120,19 @@ def test_capture_archives_the_increment_as_numbered_messages_and_returns_its_poi
     assert [message.text for message in sessions.resolve(store.layout, pointer)] == [
         line.split(": ", 1)[1] for line in LINES
     ]
+
+
+@pytest.mark.parametrize("ending", [b"", b"\n", b"\r\n"])
+def test_append_preserves_session_boundaries(store, ending):
+    first = store.archive.append_session("s1", LINES[:1])
+    path = sessions.session_path(store.layout, "s1")
+    original = path.read_bytes().rstrip(b"\r\n") + ending
+    path.write_bytes(original)
+    before = sessions.resolve(store.layout, first)
+
+    second = store.archive.append_session("s1", LINES[1:])
+
+    assert path.read_bytes().startswith(original)
+    assert len(path.read_bytes().splitlines()) == 3
+    assert sessions.resolve(store.layout, first) == before
+    assert [m.index for m in sessions.resolve(store.layout, second)] == [1, 2]

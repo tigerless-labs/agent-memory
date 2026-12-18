@@ -113,7 +113,7 @@ def append(
 ) -> Pointer:
     path = session_path(layout, session)
     path.parent.mkdir(parents=True, exist_ok=True)
-    start = count(path)
+    start, separator = _append_position(path)
     stamp = clock.timestamp()
     lines: list[str] = []
     for offset, item in enumerate(items):
@@ -122,14 +122,20 @@ def append(
     if not lines:
         return Pointer(session, start, max(start - 1, 0))
     with path.open("a", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
+        handle.write(separator + "\n".join(lines) + "\n")
     return Pointer(session, start, start + len(lines) - 1)
 
 
 def count(path: pathlib.Path) -> int:
+    return _append_position(path)[0]
+
+
+def _append_position(path: pathlib.Path) -> tuple[int, str]:
     if not path.exists():
-        return 0
-    return sum(1 for line in path.read_text(encoding="utf-8").split("\n") if line.strip())
+        return 0, ""
+    text = path.read_text(encoding="utf-8")
+    size = sum(1 for line in text.split("\n") if line.strip())
+    return size, "\n" if text and not text.endswith("\n") else ""
 
 
 def read(layout: StoreLayout, session: str) -> list[Message]:
