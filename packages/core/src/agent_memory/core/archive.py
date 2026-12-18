@@ -48,5 +48,5 @@ class Archive:
         if not self._layout.config.write.session_archive_enabled:
             return None
         if isinstance(items, str):
-            items = [line for line in items.splitlines() if line.strip()]
+            items = sessions.plain_messages(items)
         return sessions.append(self._layout, session_id, items, self._clock)
