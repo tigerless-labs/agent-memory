@@ -210,7 +210,10 @@ class Manage:
         decisions: list[Decision] = []
         withheld: list[str] = []
         for verdict in outcome.verdicts:
-            proposal = open_now.get(verdict.proposal_id)
+            # Ruled once: a repeated verdict is dropped. Rule on this snapshot rather than
+            # through decide(), which recomputes every proposal per verdict; the source check
+            # still refuses anything an earlier verdict in this loop changed.
+            proposal = open_now.pop(verdict.proposal_id, None)
             if proposal is None:
                 continue
             if verdict.accept and accepted.get(proposal.kind, 0) >= caps.get(proposal.kind, 0):
@@ -218,12 +221,7 @@ class Manage:
                 continue
             try:
                 decisions.append(
-                    self.decide(
-                        proposal.id,
-                        accept=verdict.accept,
-                        verdict=verdict,
-                        expected_sources=reviewed[proposal.id].sources,
-                    )
+                    self._rule(proposal, verdict.accept, verdict, reviewed[proposal.id].sources)
                 )
             except MemoryStoreError:
                 withheld.append(proposal.id)
@@ -280,9 +278,18 @@ class Manage:
     ) -> Decision:
         """Rule on one proposal. Acceptance applies it through the write path."""
         proposal = self._open(proposal_id)
-        self._require_sources(expected_sources)
         content = verdict or reasoning.Verdict(proposal_id, accept, text=text)
-        detail = self._apply(proposal, content, expected_sources) if accept else ""
+        return self._rule(proposal, accept, content, expected_sources)
+
+    def _rule(
+        self,
+        proposal: Proposal,
+        accept: bool,
+        verdict: reasoning.Verdict,
+        expected_sources: tuple[reasoning.ReviewSource, ...],
+    ) -> Decision:
+        self._require_sources(expected_sources)
+        detail = self._apply(proposal, verdict, expected_sources) if accept else ""
         return self._ledger().append(
             Decision(
                 proposal_id=proposal.id,

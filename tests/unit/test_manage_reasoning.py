@@ -436,3 +436,55 @@ def test_no_proposals_skips_the_native_model_call(store):
     report = Manage(store).sleep(reasoner=reasoner)
     assert reasoner.calls == 0
     assert report.review is None
+
+
+def test_ruling_on_every_open_proposal_computes_the_proposals_once(seeded, monkeypatch):
+    _twins(seeded)
+    _siblings(seeded)
+    open_ones = Manage(seeded).proposals()
+    assert len(open_ones) > 1
+    computed = []
+    original = Manage.proposals
+
+    def counting(self, *args, **kwargs):
+        computed.append(1)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Manage, "proposals", counting)
+    reply = "\n".join(_verdict(proposal.id, "reject") for proposal in open_ones)
+    report = Manage(seeded).sleep(reasoner=Recorder(reply))
+    assert {decision.proposal_id for decision in report.decisions} == {p.id for p in open_ones}
+    assert len(computed) == 1
+
+
+def test_a_repeated_verdict_is_ruled_once(seeded):
+    _twins(seeded)
+    proposal = _open(seeded, PROPOSAL_SUPERSEDE)[0]
+    reply = "\n".join([_verdict(proposal.id, "reject"), _verdict(proposal.id, "accept")])
+    report = Manage(seeded).sleep(reasoner=Recorder(reply))
+    assert [decision.proposal_id for decision in report.decisions] == [proposal.id]
+    assert report.decisions[0].verdict == "rejected"
+    assert seeded.find("drain-window-first").is_active()
+
+
+def test_a_proposal_whose_target_an_earlier_verdict_changed_is_withheld(seeded):
+    _twins(seeded)
+    seeded.config.manage.abstract_min_words = 50
+    supersede = _open(seeded, PROPOSAL_SUPERSEDE)[0]
+    review = next(
+        proposal
+        for proposal in _open(seeded, PROPOSAL_ABSTRACT_REVIEW)
+        if proposal.targets == ("drain-window-first",)
+    )
+    before = seeded.find("drain-window-first").abstract
+    reply = "\n".join(
+        [
+            _verdict(supersede.id, "accept"),
+            _verdict(review.id, "accept", text="A rewritten abstract nobody should see"),
+        ]
+    )
+    report = Manage(seeded).sleep(reasoner=Recorder(reply))
+    assert [decision.proposal_id for decision in report.decisions] == [supersede.id]
+    assert review.id in report.withheld
+    assert seeded.find("drain-window-first").superseded_by == "drain-window-second"
+    assert seeded.find("drain-window-first").abstract == before
