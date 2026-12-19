@@ -436,7 +436,7 @@ def _record(store: Store, args: argparse.Namespace) -> dict[str, object]:
 def _record_batch(store: Store, source: str) -> dict[str, object]:
     text = sys.stdin.read() if source == STDIN_MARKER else pathlib.Path(source).read_text("utf-8")
     specs: list[dict[str, object]] = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:

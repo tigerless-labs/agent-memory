@@ -1,6 +1,8 @@
 """M3 — the CLI surface, exercised as an operator would."""
 
+import io
 import json
+from pathlib import Path
 
 import pytest
 from agent_memory.adapters import capture as capture_module
@@ -174,6 +176,29 @@ def test_a_batch_of_memories_is_written_in_one_call(cli, tmp_path):
 
     names = {hit["name"] for hit in cli("recall", "subaru oat milk")["hits"]}
     assert len(names) == 2
+
+
+@pytest.mark.parametrize("source", ["file", "stdin"])
+def test_record_batch_preserves_unicode_separators(cli, tmp_path, monkeypatch, source):
+    body = "first\u2028second\u2029third\u0085last"
+    specs = [
+        {"type": "fact", "abstract": "Batch notes", "name": "batch-notes", "body": body},
+        {"type": "fact", "abstract": "Another batch item", "name": "batch-sibling"},
+    ]
+    text = "\r\n".join(json.dumps(spec, ensure_ascii=False) for spec in specs)
+    batch = tmp_path / "unicode-batch.jsonl"
+    if source == "stdin":
+        monkeypatch.setattr("sys.stdin", io.StringIO(text, newline=None))
+        batch_source = "-"
+    else:
+        batch.write_bytes(text.encode("utf-8"))
+        batch_source = str(batch)
+
+    result = cli("record", "--batch", batch_source)
+
+    assert result["rejected"] == []
+    assert [record["name"] for record in result["written"]] == [spec["name"] for spec in specs]
+    assert Path(result["written"][0]["path"]).read_text(encoding="utf-8").endswith(body + "\n")
 
 
 @pytest.mark.parametrize(

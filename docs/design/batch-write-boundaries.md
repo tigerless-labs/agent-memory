@@ -5,6 +5,9 @@ an index and field error; accepted siblings share one projection. Single-record
 writes use the same validation and persistence boundary. A check prepares each item
 exactly as a write does and persists nothing, so its verdicts are the write's.
 
+The CLI frames JSONL batches by file line endings and preserves Unicode
+separator characters inside JSON strings.
+
 An operational failure during writing or projection aborts the batch. Store restores
 touched canonical memory files to their pre-batch contents and projects the restored
 truth before propagating the error, provided storage remains available for recovery.
