@@ -744,6 +744,7 @@ class Store:
     def _find(self, name: str, names: _NameScan | None) -> MemoryRecord | None:
         with self._database.connect() as connection:
             row = SearchIndex(connection).row(name)
+        path: pathlib.Path | None
         if row:
             path = self.root / str(row["path"])
         elif names is not None:
