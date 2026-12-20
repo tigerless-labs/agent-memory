@@ -11,10 +11,13 @@ def render(records: list[MemoryRecord], config: Config, root: str = "") -> str:
     eligible = [
         record
         for record in records
-        if record.is_active() and record.weight >= config.recall.memory_md_weight_floor
+        if record.is_active()
+        and record.weight >= config.recall.memory_md_weight_floor
+        and record.type not in config.memory_md.exclude_types
     ]
-    eligible.sort(key=lambda record: (-record.weight, record.updated, record.name), reverse=False)
-    eligible.sort(key=lambda record: record.weight, reverse=True)
+    # Heaviest first, then most recently updated: until Manage moves weights every record ties,
+    # and oldest-first would inject the store's first day forever.
+    eligible.sort(key=lambda record: (record.weight, record.updated, record.name), reverse=True)
 
     header = config.memory_md.header + "\n\n"
     lines: list[str] = []

@@ -7,6 +7,7 @@ decides update versus replacement (ADR-009), and reprojects. Nothing here delete
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
 import hashlib
 import os
 import pathlib
@@ -24,6 +25,7 @@ from .embeddings import Embedder, create_embedder
 from .errors import FieldError, NotFoundError, ValidationError
 from .indexer import Indexer, IndexReport
 from .locking import store_lock
+from .manifest import Manifest
 from .paths import StoreLayout
 from .record import MemoryRecord
 from .schema import MODE_ADD_ONLY, SOURCE_MENU, MemorySchema, SchemaRegistry, source_of
@@ -226,11 +228,12 @@ class Store:
             if elsewhere is not None and elsewhere.path is not None:
                 existing, moved_from = elsewhere, elsewhere.path
         if existing is not None and schema.mode == MODE_ADD_ONLY:
+            stamped = f"{placed.name}-{self.clock.stamp().lower()}"
             placed = dataclasses.replace(
                 placed,
-                name=f"{placed.name}-{self.clock.stamp().lower()}",
+                name=stamped,
                 relative_path=placed.relative_path.with_name(
-                    f"{placed.name}-{self.clock.stamp().lower()}{placed.relative_path.suffix}"
+                    f"{stamped}{placed.relative_path.suffix}"
                 ),
             )
             target = self.root / placed.relative_path
@@ -703,7 +706,12 @@ class Store:
     def find(self, name: str) -> MemoryRecord | None:
         with self._database.connect() as connection:
             row = SearchIndex(connection).row(name)
-        path = (self.root / str(row["path"])) if row else self._scan_for(name)
+            indexed = (
+                {}
+                if row
+                else Manifest(connection, self.config.index.hash_prefix_length).indexed_at()
+            )
+        path = (self.root / str(row["path"])) if row else self._scan_for(name, indexed)
         return self._at(path) if path is not None else None
 
     def records(self, include_invalid: bool = False) -> list[MemoryRecord]:
@@ -731,8 +739,27 @@ class Store:
 
     def _project(self) -> IndexReport:
         report = self._indexer.sync()
-        memory_md.write(self.layout, self.records())
+        memory_md.write(self.layout, self._indexed_records())
         return report
+
+    def _indexed_records(self) -> list[MemoryRecord]:
+        """The active records as the index just synced them: what MEMORY.md renders, without
+        parsing every file again under the store lock."""
+        with self._database.connect() as connection:
+            rows = SearchIndex(connection).rows(include_invalid=False)
+        return [
+            MemoryRecord(
+                name=row["name"],
+                abstract=row["abstract"],
+                type=row["type"],
+                author=row["author"],
+                created=row["created"],
+                updated=row["updated"],
+                weight=row["weight"],
+                path=self.root / row["path"],
+            )
+            for row in rows
+        ]
 
     def _log_access(self, entries: list[AccessEntry]) -> None:
         with self._database.connect() as connection:
@@ -743,8 +770,17 @@ class Store:
             return None
         return MemoryRecord.from_file(path)
 
-    def _scan_for(self, name: str) -> pathlib.Path | None:
+    def _scan_for(self, name: str, indexed: dict[str, str] | None = None) -> pathlib.Path | None:
+        """Only a file the index has not read since it last changed can hold a name the index
+        lacks, so the scan parses just those: parsing every file costs seconds per lookup."""
+        read_at = {
+            path: dt.datetime.fromisoformat(at).timestamp() for path, at in (indexed or {}).items()
+        }
+        prefix = len(str(self.layout.root)) + 1
         for path in self.layout.truth_files():
+            seen = read_at.get(str(path)[prefix:].replace(os.sep, "/"))
+            if seen is not None and path.stat().st_mtime <= seen:
+                continue
             record = self._at(path)
             if record is not None and record.name == name:
                 return path

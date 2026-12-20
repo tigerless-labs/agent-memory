@@ -8,6 +8,7 @@ a callable supplied from outside the core (Invariant 5).
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 import threading
 import time
@@ -15,11 +16,12 @@ import time
 from . import distill as distill_module
 from . import triggers, write_trace
 from .dreaming import distill_lock_path
-from .errors import MemoryStoreError
+from .errors import LockTimeoutError, MemoryStoreError
 from .locking import file_lock
+from .redaction import redact
 from .store import Store
 from .watermark import Watermark
-from .write_jobs import STATE_RUNNING, WriteJob, WriteJobs
+from .write_jobs import STATE_FAILED, STATE_RUNNING, WriteJob, WriteJobs
 from .write_trace import WriteTrace
 
 REASON_DISTILLED = "distilled"
@@ -27,6 +29,7 @@ REASON_SETTLED = "already distilled"
 REASON_EMPTY = "nothing to distill"
 STATUS_SUCCEEDED = "succeeded"
 STATUS_SKIPPED = "skipped"
+DRAIN_LOCK_FILENAME = "write-drain.lock"
 
 
 def run_job(store: Store, job_id: str, ask, *, owner: str = "", transport: str = "") -> dict:
@@ -46,11 +49,29 @@ def drain(
 ) -> list[dict]:
     jobs = WriteJobs(store)
     drained: list[dict] = []
-    while limit is None or len(drained) < limit:
-        claimed = jobs.claim(owner)
-        if claimed.job is None:
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(file_lock(store.layout.state_dir / DRAIN_LOCK_FILENAME, timeout=0))
+        except LockTimeoutError:
+            # One drainer empties the whole queue; every hook offers one, so a second leaves.
             return drained
-        drained.append(_run_claimed(store, claimed.job, ask, transport))
+        while limit is None or len(drained) < limit:
+            claimed = jobs.claim(owner)
+            if claimed.job is None:
+                return drained
+            job = claimed.job
+            try:
+                result = _run_claimed(store, job, ask, transport)
+            except Exception as error:
+                message = redact(f"{type(error).__name__}: {error}")
+                result = {
+                    "job": job.id,
+                    "session": job.session,
+                    "status": STATE_FAILED,
+                    "error": message[: store.config.write.jobs.error_max_chars],
+                    "trace": job.trace,
+                }
+            drained.append(result)
     return drained
 
 

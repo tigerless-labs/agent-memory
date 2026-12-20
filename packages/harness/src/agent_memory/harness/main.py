@@ -19,7 +19,7 @@ from agent_memory.core.config import Config
 from agent_memory.core.manage import Manage
 from agent_memory.core.reasoning import Reasoner
 from agent_memory.core.store import Store
-from agent_memory.executor import reasoners
+from agent_memory.executor import reasoners, selection
 from agent_memory.executor.hosts import (
     BINARIES,
     DIALECTS,
@@ -586,7 +586,11 @@ def _judge_host(name: str, model: str = "", reasoning_effort: str = "") -> Host:
 
 
 def _host(
-    name: str, model: str = "", attempts: int = 1, reasoning_effort: str = ""
+    name: str,
+    model: str = "",
+    attempts: int = 1,
+    reasoning_effort: str = "",
+    timeout_seconds: float = HostSpec.timeout_seconds,
 ) -> Host:
     """Model and provider come from the environment so a host is added without a code change."""
     if reasoning_effort and name != HOST_MUSE_CODE:
@@ -600,6 +604,7 @@ def _host(
             provider=os.environ.get(_provider_env(name), HOST_PROVIDERS.get(name, "")),
             attempts=attempts,
             reasoning_effort=reasoning_effort,
+            timeout_seconds=timeout_seconds,
         )
     )
 
@@ -621,10 +626,11 @@ def _sleep_stores(args: argparse.Namespace) -> int:
     shutil.copytree(source, target)
 
     clock = _clock_at(args.days_later)
-    reasoner = _reasoner(args)
+    config = _configured(args.set)
+    reasoner = _reasoner(args, config)
     tally = {"stores": 0, "actions": 0, "proposals": 0, "decisions": 0, "withheld": 0}
     for root in sorted(path for path in target.rglob("MEMORY.md")):
-        store = Store(root.parent, config=_configured(args.set), clock=clock, agent="sleep")
+        store = Store(root.parent, config=config, clock=clock, agent="sleep")
         report = Manage(store, clock).sleep(reasoner=reasoner)
         tally["stores"] += 1
         tally["actions"] += len(report.actions)
@@ -635,10 +641,12 @@ def _sleep_stores(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _reasoner(args: argparse.Namespace) -> Reasoner | None:
+def _reasoner(args: argparse.Namespace, config: Config) -> Reasoner | None:
     """The experiment's own borrowed intelligence, spoken to exactly as the CLI speaks to it."""
     if args.reason == REASON_HOST:
-        return reasoners.HostReasoner(host=_host(args.reason_host, args.reason_model))
+        executor = selection.resolve(config.executor, selection.MANAGE)
+        host = _host(args.reason_host, args.reason_model, timeout_seconds=executor.timeout_seconds)
+        return reasoners.HostReasoner(host=host)
     if args.reason == REASON_ENDPOINT:
         model = args.reason_model or reasoners.DEFAULT_ENDPOINT_MODEL
         return reasoners.EndpointReasoner(model=model)

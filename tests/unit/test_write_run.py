@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from unittest.mock import Mock
 
 import pytest
 from agent_memory.adapters import capture
@@ -149,6 +150,26 @@ def test_drain_runs_every_due_job_and_stands_down_when_none_is_left(store, clock
     assert write_run.drain(store, _staged_asks(), owner="worker-1") == []
 
 
+def test_drain_reports_a_failure_and_runs_the_next_due_job(store, clock):
+    jobs = WriteJobs(store)
+    _capture(store, "first")
+    first = jobs.enqueue("first", "codex")
+    clock.advance(seconds=1)
+    _capture(store, "second")
+    second = jobs.enqueue("second", "codex")
+
+    error = ReasonerUnavailableError("offline sk-ABCDEFGHIJKLMNOPQR")
+    ask = Mock(spec=_ask([]), side_effect=[error, json.dumps(_operation())])
+
+    failed, succeeded = write_run.drain(store, ask, owner="worker")
+
+    assert failed["job"] == first.id
+    assert failed["status"] == STATE_FAILED
+    assert failed["error"] == "ReasonerUnavailableError: offline [REDACTED]"
+    assert jobs.get(first.id).attempt == 1
+    assert jobs.get(second.id).state == succeeded["status"] == STATE_SUCCEEDED
+
+
 def test_drain_respects_its_limit_and_leaves_the_rest_queued(store, clock):
     _capture(store, "first")
     WriteJobs(store).enqueue("first", "codex")
@@ -161,6 +182,18 @@ def test_drain_respects_its_limit_and_leaves_the_rest_queued(store, clock):
     assert [item["session"] for item in drained] == ["first"]
     remaining = WriteJobs(store).list((STATE_QUEUED,))
     assert [job.session for job in remaining] == ["second"]
+
+
+def test_a_second_drain_leaves_the_queue_to_the_one_already_running(store):
+    """Observed live: every hook offered a drain, and dozens queued behind each other."""
+    _capture(store, "first")
+    WriteJobs(store).enqueue("first", "codex")
+
+    with write_run.file_lock(store.layout.state_dir / write_run.DRAIN_LOCK_FILENAME):
+        drained = write_run.drain(store, _staged_asks("first"), owner="worker-2")
+
+    assert drained == []
+    assert [job.session for job in WriteJobs(store).list((STATE_QUEUED,))] == ["first"]
 
 
 def test_a_disabled_trace_writes_no_file_and_changes_nothing_else(store):

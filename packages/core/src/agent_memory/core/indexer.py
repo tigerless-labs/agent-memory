@@ -1,8 +1,11 @@
-"""Truth → projection. Incremental by content hash; a full rebuild is the same code path."""
+"""Truth → projection. Incremental by content hash, read only for files modified since the
+index last read them; a full rebuild is the same code path."""
 
 from __future__ import annotations
 
 import dataclasses
+import datetime as dt
+import os
 import pathlib
 
 from . import chunking
@@ -45,9 +48,12 @@ class Indexer:
     def sync(self) -> IndexReport:
         if self._tokenizer_drifted():
             self._database.drop()
-        present = self._present_hashes()
+        # Wall time, not the injected clock: it is compared with file mtimes, and a write
+        # landing after this instant is re-read by the next sync.
+        started = dt.datetime.now(dt.UTC).isoformat()
         with self._database.connect() as connection:
             manifest = Manifest(connection, self._config.index.hash_prefix_length)
+            present = self._present_hashes(manifest)
             index = SearchIndex(connection, self._config.index.tokenizer)
             IndexMeta(connection).set_tokenizer(self._config.index.tokenizer)
             delta = manifest.diff(present)
@@ -62,9 +68,7 @@ class Indexer:
                     unreadable.append(relative)
                     continue
                 index.upsert(record, chunking.chunks(record, self._config), relative)
-                manifest.record(
-                    relative, record.name, present[relative], self._clock.now().isoformat()
-                )
+                manifest.record(relative, record.name, present[relative], started)
                 reindexed.append(relative)
             for relative in delta.removed:
                 index.remove_path(relative)
@@ -109,10 +113,25 @@ class Indexer:
             return self._config.index.tokenizer != TOKENIZER_ASCII
         return stored != self._config.index.tokenizer
 
-    def _present_hashes(self) -> dict[str, str]:
+    def _present_hashes(self, manifest: Manifest) -> dict[str, str]:
+        """A file not modified since the index read it keeps its recorded hash: hashing every
+        file on every write held the store lock for seconds.
+
+        shortcut: an edit that keeps an older mtime (cp -p, a restored backup) stays unseen
+        until `mem rebuild`; store a size or inode beside the hash if that ever matters."""
+        known = manifest.known()
+        read_at = {
+            path: dt.datetime.fromisoformat(at).timestamp()
+            for path, at in manifest.indexed_at().items()
+        }
+        prefix = len(str(self._layout.root)) + 1
         present: dict[str, str] = {}
         for path in self._layout.truth_files():
-            relative = path.relative_to(self._layout.root).as_posix()
+            relative = str(path)[prefix:].replace(os.sep, "/")
+            seen = read_at.get(relative)
+            if seen is not None and relative in known and path.stat().st_mtime <= seen:
+                present[relative] = known[relative]
+                continue
             present[relative] = content_hash(
                 path.read_text(encoding="utf-8"), self._config.index.hash_prefix_length
             )

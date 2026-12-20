@@ -6,7 +6,7 @@ import pathlib
 import sys
 
 import pytest
-from agent_memory.core import distill, sessions, toolkit
+from agent_memory.core import distill, prompts, sessions, toolkit
 from agent_memory.core.config import ExecutorConfig
 from agent_memory.core.errors import ValidationError
 from agent_memory.core.watermark import Watermark
@@ -154,10 +154,9 @@ def test_a_host_distills_a_batch_through_the_toolkit_adapter(
     seen = json.loads(log.read_text(encoding="utf-8"))
     assert set(seen["listed"]) == {toolkit.TOOL_RECALL, toolkit.TOOL_READ, toolkit.TOOL_SUBMIT}
     assert all(reply["result"]["isError"] is False for reply in seen["replies"])
-    assert "our queue timeout is 30 seconds" in seen["stdin"].lower()
-    assert ("our queue timeout is 30 seconds" in seen["system"].lower()) == (
-        name in (hosts.HOST_HERMES, hosts.HOST_MUSE_CODE)
-    )
+    # The conversation rides in the instructions; the prompt carries only the task.
+    assert "our queue timeout is 30 seconds" in seen["system"].lower()
+    assert prompts.TOOL_REQUEST in seen["stdin"]
     assert toolkit.TOOL_SUBMIT in seen["system"]
     assert seen["executor"] == "1"
     assert count.read_text(encoding="utf-8") == "1"

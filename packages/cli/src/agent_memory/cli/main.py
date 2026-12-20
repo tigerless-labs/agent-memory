@@ -711,6 +711,7 @@ def _inspect(store: Store, args: argparse.Namespace) -> dict[str, object]:
 
 def _dream_status(store: Store, args: argparse.Namespace) -> dict[str, object]:
     status = dreaming.state(store)
+    settled, abandoned = dreaming.write_status(store)
     complete = set(dreaming.completed_sessions(store))
     raw_covered = status.get("covered_sessions", [])
     covered = {str(item) for item in raw_covered} if isinstance(raw_covered, list) else set()
@@ -718,7 +719,9 @@ def _dream_status(store: Store, args: argparse.Namespace) -> dict[str, object]:
         **status,
         "completed_sessions": len(complete),
         "sessions_since": len(complete - covered),
-        "write_settled": dreaming.write_is_settled(store),
+        "write_settled": settled,
+        "abandoned_sessions": abandoned,
+        "pending_leftovers": pending.Pending(store.layout).leftovers(),
     }
 
 
@@ -930,6 +933,9 @@ def _emit(payload: object, as_json: bool, stream=None) -> None:
 
 
 def _line(item: dict[str, object]) -> str:
+    if "job" in item and "status" in item:
+        detail = item.get("error") or item.get("reason")
+        return f"{item['job']} ({item['session']}): {item['status']} - {detail}"
     if frozenset(item) == FIELD_ERROR_KEYS:
         return f"{item['field']}: {item['reason']}"
     name = item.get("name", "")
