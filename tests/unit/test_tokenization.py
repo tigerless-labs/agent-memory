@@ -21,6 +21,22 @@ def test_cjk_queries_never_match_under_the_ascii_tokenizer(seeded):
     assert Recall(seeded).recall("队列排空时部署失败") == []
 
 
+def test_non_ascii_word_queries_keep_whole_words():
+    assert to_match_query("قاعدة بيانات") == '"قاعدة" OR "بيانات"'
+    assert to_match_query("Café résumé") == '"café" OR "résumé"'
+
+
+def test_arabic_query_retrieves_the_matching_memory(store):
+    store.record(
+        abstract="قاعدة البيانات تستخدم SQLite",
+        type="decision",
+        body="يخزن النظام الذكريات في ملفات ماركداون ويبني فهرسا قابلا لإعادة البناء.",
+        name="database-choice",
+    )
+    hits = Recall(store).recall("فهرسا قابلا")
+    assert [hit.name for hit in hits] == ["database-choice"]
+
+
 def test_unknown_tokenizer_is_rejected(store):
     store.config.index.tokenizer = "soundex"
     with pytest.raises(ValueError, match="unknown tokenizer"):
