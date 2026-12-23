@@ -628,6 +628,12 @@ paths; report the exposure rate alongside scores when it does. Codex can also
 read store files directly through its shell, so check the host command transcript
 for bypasses before attributing an answer to a `mem` retrieval path.
 
+### Reproduce the bounded evidence pilot
+
+Run `python tools/bounded_evidence/replay.py` from a checkout to recompute paired
+wins and losses from recorded votes. The [replay guide](tools/bounded_evidence/README.md)
+also shows how to verify excerpt selection offline. Production reads are unchanged.
+
 ## License
 
 [MIT](LICENSE).

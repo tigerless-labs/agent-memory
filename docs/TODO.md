@@ -2,6 +2,9 @@
 
 ## Read policy follow-up
 
+- Before adopting a [bounded evidence policy](design/bounded-evidence-replay.md),
+  evaluate abstention regressions and multi-session questions on an independent panel.
+
 - Evaluate the memory-first reading policy with observed exposure before attributing
   answer changes to bounded Trace or optional Vector candidates.
 

@@ -17,3 +17,5 @@
 - [Management operation boundaries](management-operation-boundaries.md) defines the
   correction, relationship mutation, automatic duplicate supersession, and automatic
   directory grouping and identity-preserving regrouping contracts.
+- [Bounded evidence replay](bounded-evidence-replay.md) compares note and excerpt
+  budgets in an offline pilot and defines what its results can establish.
