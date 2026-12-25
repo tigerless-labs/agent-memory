@@ -35,6 +35,8 @@ Automatic directory clustering, spelling-based group merging, and empty-group cl
 apply only to schema group fields whose configured source is menu. System-sourced
 groups preserve their values and paths, maintaining project ownership and event date
 boundaries. Custom schemas and field-source overrides follow the same rule.
+Shared vocabulary is compared as whole words in every space-delimited script; a topic
+whose words cannot name a portable directory stays where it is.
 Regrouping preserves memory identity, content, provenance, relationships, creation
 time and validity, including for add-only schemas. It changes only the menu group,
 path and update time. Store validates the source and destination under its writer

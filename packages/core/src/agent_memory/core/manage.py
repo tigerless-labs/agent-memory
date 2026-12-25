@@ -31,6 +31,7 @@ from .ledger import VERDICT_ACCEPTED, VERDICT_REJECTED, Decision, DecisionLedger
 from .record import DATE_FIELDS, MemoryRecord
 from .schema import SOURCE_MENU, source_of
 from .sessions import parse_pointer
+from .slug import slugify
 from .store import Store
 
 PROPOSAL_MERGE = reasoning.PROPOSAL_MERGE
@@ -51,7 +52,7 @@ REPORT_SUFFIX = ".md"
 MERGED_SUFFIX = "-merged"
 SECTION_PREFIX = "## "
 GIT = "git"
-_WORDS = re.compile(r"[0-9a-z]+")
+_WORDS = re.compile(r"[^\W_]+")
 _STOPWORDS = frozenset(
     {"the", "a", "an", "and", "or", "of", "to", "is", "are", "for", "in", "on", "with", "that"}
 )
@@ -592,7 +593,9 @@ class Manage:
             for grouped, shared in sorted(groups.items(), key=lambda group: sorted(group[0])):
                 if len(shared) < self._config.manage.cluster_min_shared_tokens:
                     continue
-                label = "-".join(sorted(shared))[: self._config.storage.slug_max_length]
+                label = slugify("-".join(sorted(shared)), self._config.storage.slug_max_length)
+                if not label:
+                    continue
                 movable = []
                 for name in sorted(grouped):
                     group_field = group_fields[known[name].type]
@@ -901,7 +904,8 @@ def _report_values(label: str, values: Iterable[str]) -> str:
 
 
 def _tokens(text: str) -> set[str]:
-    return {word for word in _WORDS.findall(text.lower()) if word not in _STOPWORDS}
+    words = {word.lower() for word in _WORDS.findall(text)}
+    return words - _STOPWORDS
 
 
 def _similarity(left: MemoryRecord, right: MemoryRecord) -> float:
