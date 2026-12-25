@@ -12,6 +12,7 @@ from agent_memory.core.manage import (
     ACTION_GROUP_MERGED,
     ACTION_LINK_ADDED,
     ACTION_WEIGHT_SETTLED,
+    PROPOSAL_ABSTRACT_REVIEW,
     PROPOSAL_DELETE,
     PROPOSAL_MERGE,
     PROPOSAL_SPLIT,
@@ -593,3 +594,63 @@ def test_a_group_sharing_too_few_tokens_is_not_a_topic(seeded):
         "Kubernetes control plane upgrade note {index}",
     )
     assert ACTION_CLUSTERED not in _kinds(Manage(seeded).sleep())
+
+
+def _record_abstracts(store, abstracts):
+    for index, abstract in enumerate(abstracts):
+        store.record(
+            abstract=abstract, type="experience", body=f"Body {index}.", name=f"n{index}"
+        )
+
+
+def test_words_that_differ_only_in_non_ascii_letters_are_not_duplicates(store):
+    _record_abstracts(store, ["Ağ bağlantısı açık", "Aş bağlantısı açık"])
+    assert not {PROPOSAL_MERGE, PROPOSAL_SUPERSEDE} & _proposal_kinds(Manage(store).sleep())
+
+
+@pytest.mark.parametrize(
+    ("shorter", "longer"),
+    [
+        (
+            "Müşteri görüşmesi her salı öğleden sonra yapılır",
+            "Müşteri görüşmesi her salı öğleden sonra düzenli yapılır",
+        ),
+        (
+            "Отчёт отправляется каждую пятницу утром",
+            "Отчёт отправляется каждую пятницу рано утром",
+        ),
+    ],
+)
+def test_near_duplicates_are_proposed_in_any_space_delimited_script(store, shorter, longer):
+    _record_abstracts(store, [shorter, longer])
+    assert PROPOSAL_SUPERSEDE in _proposal_kinds(Manage(store).sleep())
+
+
+@pytest.mark.parametrize(
+    "abstract", ["Şu üç ağ çöktü", "Отчёт отправляется каждую пятницу утром"]
+)
+def test_a_descriptive_non_ascii_abstract_is_not_reported_as_thin(store, abstract):
+    _record_abstracts(store, [abstract])
+    assert PROPOSAL_ABSTRACT_REVIEW not in _proposal_kinds(Manage(store).sleep())
+
+
+def test_one_shared_non_ascii_word_is_not_a_topic(store):
+    cities = ["ankara", "bursa", "izmir", "adana", "konya"]
+    assert len(cities) == store.config.manage.cluster_min_files
+    _record_abstracts(store, [f"Görüşmesi {city}" for city in cities])
+    assert ACTION_CLUSTERED not in _kinds(Manage(store).sleep())
+
+
+def test_a_non_ascii_topic_is_clustered_once_under_a_readable_directory(store):
+    cities = ["ankara", "bursa", "izmir", "adana", "konya"]
+    _record_abstracts(store, [f"Müşteri görüşmesi {city}" for city in cities])
+    assert ACTION_CLUSTERED in _kinds(Manage(store).sleep())
+    assert store.layout.groups_of("experience") == {"gorusmesi-musteri"}
+    assert ACTION_CLUSTERED not in _kinds(Manage(store).sleep())
+
+
+def test_a_topic_that_cannot_name_a_directory_stays_where_it_is(store):
+    cities = ["alpha", "beta", "gamma", "delta", "omega"]
+    _record_abstracts(store, [f"Отчёт пятница {city}" for city in cities])
+    assert ACTION_CLUSTERED not in _kinds(Manage(store).sleep())
+    assert store.layout.groups_of("experience") == {store.config.storage.default_group}
