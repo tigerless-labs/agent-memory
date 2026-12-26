@@ -24,6 +24,7 @@ def test_cjk_queries_never_match_under_the_ascii_tokenizer(seeded):
 def test_non_ascii_word_queries_keep_whole_words():
     assert to_match_query("قاعدة بيانات") == '"قاعدة" OR "بيانات"'
     assert to_match_query("Café résumé") == '"café" OR "résumé"'
+    assert to_match_query("müşteri görüşmesi") == '"müşteri" OR "görüşmesi"'
 
 
 def test_arabic_query_retrieves_the_matching_memory(store):
