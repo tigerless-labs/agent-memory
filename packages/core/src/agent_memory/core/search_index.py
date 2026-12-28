@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import dataclasses
 import sqlite3
+from collections.abc import Set
+from itertools import islice
 
 from .chunking import Chunk
 from .database import SURFACE_ACTIVE, SURFACE_HISTORY
@@ -103,18 +105,22 @@ class SearchIndex:
         surface: str = SURFACE_ACTIVE,
         *,
         scope_path: str | None = None,
+        eligible_names: Set[str] | None = None,
     ) -> list[Candidate]:
         if surface not in SURFACES:
             raise ValueError(f"unknown surface {surface}")
         expression = to_match_query(query, self._tokenizer)
         if not expression or scope_path == "":
             return []
+        if eligible_names is not None and not eligible_names:
+            return []
+        sql_limit = pool if eligible_names is None else -1
         if scope_path is None:
             statement = (
                 f"SELECT name, kind, anchor, heading, bm25({surface}) AS rank FROM {surface} "
                 f"WHERE {surface} MATCH ? ORDER BY rank LIMIT ?"
             )
-            parameters: tuple[object, ...] = (expression, pool)
+            parameters: tuple[object, ...] = (expression, sql_limit)
         else:
             prefix = scope_path + "/"
             statement = (
@@ -124,8 +130,13 @@ class SearchIndex:
                 "AND (records.path = ? OR substr(records.path, 1, ?) = ?) "
                 "ORDER BY rank LIMIT ?"
             )
-            parameters = (expression, scope_path, len(prefix), prefix, pool)
-        rows = self._connection.execute(statement, parameters).fetchall()
+            parameters = (expression, scope_path, len(prefix), prefix, sql_limit)
+        cursor = self._connection.execute(statement, parameters)
+        rows = (
+            cursor
+            if eligible_names is None
+            else islice((row for row in cursor if row["name"] in eligible_names), pool)
+        )
         return [
             Candidate(
                 name=row["name"],

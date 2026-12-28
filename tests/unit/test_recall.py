@@ -2,6 +2,7 @@
 
 import hashlib
 
+import pytest
 from agent_memory.core.access_log import AccessLog
 from agent_memory.core.database import Database
 from agent_memory.core.recall import Recall
@@ -59,6 +60,31 @@ def test_a_deleted_record_leaves_the_default_surface_but_not_the_past(seeded, cl
     assert "staging-deploy-e4021" not in _names(Recall(seeded).recall("E4021"))
     earlier = Recall(seeded).recall("E4021", as_of="2026-01-15T12:00:00Z")
     assert "staging-deploy-e4021" in _names(earlier)
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_as_of_filters_matches_before_the_candidate_limit(store, clock, archived):
+    store.record(name="early", type="experience", abstract="timeprobe in an older release")
+    as_of = clock.timestamp()
+    clock.advance(days=1)
+    batch = store.record_many(
+        [
+            {"name": f"later-{i}", "type": "experience", "abstract": "timeprobe timeprobe"}
+            for i in range(store.config.recall.candidate_pool_multiplier + 1)
+        ]
+    )
+    assert not batch.rejected
+    if archived:
+        clock.advance(days=1)
+        for record in batch.written:
+            store.delete(record.name)
+        as_of = clock.timestamp()
+        clock.advance(days=1)
+        store.delete("early")
+
+    hits = Recall(store).recall("timeprobe", as_of=as_of, limit=1)
+
+    assert _names(hits) == ["early"]
 
 
 def test_scope_restricts_by_path_prefix(seeded):

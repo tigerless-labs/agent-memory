@@ -97,12 +97,15 @@ class Recall:
         )
         with self._database.connect() as connection:
             index = SearchIndex(connection, self._config.index.tokenizer)
-            candidates = index.match(query, pool, SURFACE_ACTIVE, scope_path=scope_path)
-            if as_of is not None:
-                candidates = candidates + index.match(
-                    query, pool, SURFACE_HISTORY, scope_path=scope_path
-                )
             eligible = self._eligible(index.rows(), scope=scope, as_of=as_of)
+            as_of_names = eligible.keys() if as_of is not None else None
+            candidates = index.match(
+                query, pool, SURFACE_ACTIVE, scope_path=scope_path, eligible_names=as_of_names
+            )
+            if as_of is not None:
+                candidates += index.match(
+                    query, pool, SURFACE_HISTORY, scope_path=scope_path, eligible_names=as_of_names
+                )
             if self._config.index.vector_enabled:
                 assert self._store.embedder is not None
                 dense = VectorIndex(
