@@ -568,7 +568,7 @@ so vector retrieval remains optional.
 
 ## CJK (Chinese) memory
 
-The default tokenizer extracts ASCII literals only, and the FTS5 unicode61
+The default tokenizer extracts word runs of space-delimited scripts only, and the FTS5 unicode61
 tokenizer keeps an unsegmented CJK run as one token, so a Chinese query matches
 nothing a Chinese body wrote. Install `agent-memory-core[cjk]` (or run
 `uv sync --extra cjk` from this workspace) and set `tokenizer = "cjk"` in the

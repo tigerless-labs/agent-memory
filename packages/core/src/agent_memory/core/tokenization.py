@@ -10,7 +10,8 @@ SUPPORTED_TOKENIZERS = frozenset({TOKENIZER_ASCII, TOKENIZER_CJK})
 
 INSTALL_HINT = "pip install 'agent-memory-core[cjk]'"
 
-_ASCII_TOKENS = re.compile(r"[0-9A-Za-z_]+")
+_UNSEGMENTED_SCRIPTS = "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
+_WORD_TOKENS = re.compile(rf"[^\W{_UNSEGMENTED_SCRIPTS}]+")
 _MIN_CJK_QUERY_TOKEN_CHARS = 2
 
 
@@ -44,12 +45,12 @@ def segment_text(text: str, tokenizer: str) -> str:
 
 
 def query_tokens(query: str, tokenizer: str) -> list[str]:
-    """Query-side tokens: ASCII literals always, plus CJK words of two or more characters.
+    """Query-side tokens: word runs of any space-delimited script, plus CJK words of 2+ characters.
 
     Single-character CJK tokens are dropped: they match nothing a two-character word
     has not already indexed, and they widen an OR expression with noise.
     """
-    tokens = [token.lower() for token in _ASCII_TOKENS.findall(query)]
+    tokens = [token.lower() for token in _WORD_TOKENS.findall(query)]
     if tokenizer == TOKENIZER_CJK:
         for token in _jieba().cut(query):
             token = token.strip()
