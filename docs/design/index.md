@@ -4,6 +4,8 @@
   recovery after a batch write or projection failure.
 - [Write negotiation](write-negotiation.md) defines the Write toolkit, its two transports, and
   why the reasoner runs as an unconstrained tool-use agent.
+- [User-turn extraction](user-turn-extraction.md) describes two opt-in Write policies
+  and why the original instructions remain the default.
 - [Host adapters](host-adapters.md) defines lifecycle, executor, native-memory, sandbox, and
   POSIX/Windows platform boundaries for supported agent hosts.
 - [Event-driven automatic Dreaming](event-driven-auto-dreaming.md) defines due progress,

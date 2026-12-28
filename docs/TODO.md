@@ -1,5 +1,15 @@
 # Follow-ups
 
+## Write policy follow-up
+
+- Validate explicit evidence ranges before applying Write operations. A one-message
+  session can accept a citation to the second message and fail on Trace. Preserve
+  omitted-reference behavior and exercise repair and retry paths.
+- Keep `write.user_turn_policy` at `baseline`. Investigate lost assistant details
+  and conflicting progress reports before another [pilot](plans/user-turn-extraction-tests.md#local-pilot-decision).
+- Define a shared configuration compatibility policy for mixed-version clients while keeping
+  unknown fields invalid.
+
 ## Read policy follow-up
 
 - Evaluate the memory-first reading policy with observed exposure before attributing

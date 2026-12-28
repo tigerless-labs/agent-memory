@@ -15,6 +15,13 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Sequence
 
+from .config import (
+    USER_TURN_POLICY_BASELINE,
+    USER_TURN_POLICY_FIRST,
+    USER_TURN_POLICY_FIRST_REVIEW,
+    validate_user_turn_policy,
+)
+
 MEMORY_KEEPER = """You are keeping a long-term memory store on behalf of this person.
 Whatever their conversations are about — their work, their household, their plans, their
 preferences — the durable parts of it are what you are here to write down and retrieve.
@@ -283,6 +290,31 @@ type from the table below that owns it."""
 EVENT_LANE = """Facts, decisions and preferences are the knowledge; events are the record of
 what happened, and each conversation yields at least one event."""
 
+USER_TURN_FIRST = """Review the user's turns in order, including statements embedded in questions
+and details mentioned in passing. Identify durable experiences, preferences, decisions and
+changes the user reports. Preserve who did what, the stated quantity or date, and whether the
+event happened, is planned, or is hypothetical. Use nearby turns to resolve references and later
+corrections. Attribute a recommendation to its speaker and record adoption when the user
+confirms it. Keep useful assistant contributions in their own context. Organize the supported
+memories by the existing type rules and cite the messages that support each claim."""
+
+USER_TURN_REVIEW = """Before submitting, compare the proposed operations with each user turn. Check
+for an overlooked detail outside the main topic, a changed value or a claim assigned to the wrong
+person. Account for existing memories and later corrections. Include any missing durable detail
+with its supporting message references. Return the normal operations through the existing
+submission format."""
+
+USER_TURN_LEADS = {
+    USER_TURN_POLICY_BASELINE: (),
+    USER_TURN_POLICY_FIRST: (USER_TURN_FIRST,),
+    USER_TURN_POLICY_FIRST_REVIEW: (USER_TURN_FIRST,),
+}
+USER_TURN_CLOSINGS = {
+    USER_TURN_POLICY_BASELINE: (),
+    USER_TURN_POLICY_FIRST: (),
+    USER_TURN_POLICY_FIRST_REVIEW: (USER_TURN_REVIEW,),
+}
+
 
 TOOL_GUIDE = """## Tools
 
@@ -311,13 +343,21 @@ class Brief:
 
 
 def distill_brief(
-    slots: str, sheet: str, conversation: str, slot_table: bool = True, event_lane: bool = True
+    slots: str,
+    sheet: str,
+    conversation: str,
+    slot_table: bool = True,
+    event_lane: bool = True,
+    user_turn_policy: str = USER_TURN_POLICY_BASELINE,
 ) -> Brief:
+    validate_user_turn_policy(user_turn_policy)
     instruction = SLOT_INSTRUCTION if slot_table else FREE_INSTRUCTION
     if event_lane:
         instruction += " " + EVENT_LANE
+    instruction = "\n\n".join((*USER_TURN_LEADS[user_turn_policy], instruction))
+    instructions = DISTILL_INSTRUCTIONS.format(slot_instruction=instruction, slot_table=slots)
     return Brief(
-        instructions=DISTILL_INSTRUCTIONS.format(slot_instruction=instruction, slot_table=slots),
+        instructions="\n\n".join((instructions, *USER_TURN_CLOSINGS[user_turn_policy])),
         material="\n\n".join((sheet, conversation)),
     )
 
