@@ -1,4 +1,4 @@
-# Explicit raw evidence reads
+# Context and explicit raw evidence reads
 
 A memory may cite a bounded range of archived conversation messages. Trace opens
 only evidence cited by the named memory, preserves its original location and time,
@@ -12,6 +12,27 @@ matches cannot hide a relevant scoped memory.
 Trace remains an explicit read capability bound to a selected Memory citation. Archived
 sessions stay available for audit and redistillation. Reused stores project their indexes
 before an exam so retrieval sees the same truth files that a fresh store would.
+
+Context keeps the highest ranked Memory summaries and then whole bodies within its
+allowance. Only spare space can hold whole historical messages, including a data warning,
+source, time and role. Evidence never changes Recall ranking or becomes a Memory hit.
+Disabling enrichment restores the original unbounded note rendering.
+
+Ordinary Context may search only exact ranges cited by current hits, checked against
+truth. A store owner may separately authorize an immutable, single-audience snapshot
+of notes and sessions. This allows independent search even without a matching note.
+Any change to that snapshot voids the grant. Invalid citations are excluded. A scoped
+or historical query gets notes alone because sessions lack equivalent boundaries.
+
+Only user and assistant dialogue is eligible. Common English question words alone
+cannot qualify a message. Excerpts are untrusted quoted data. An assistant's prior
+estimate is evidence of what it suggested. A calculation about the user requires
+support for each input in the requested situation. Identify missing inputs explicitly.
+With enrichment enabled, Trace repeats this distinction when it returns assistant
+dialogue. Its range, message text and access rules stay the same.
+Secret filtering reduces exposure but cannot identify every personal detail. The host
+receives selected text. Context telemetry omits that text. Bounded local search leaves
+no persistent raw index and returns notes alone on damaged or oversized inputs.
 
 Historical experiment scores remain attached to the reading policy and corpus under
 which they were measured.

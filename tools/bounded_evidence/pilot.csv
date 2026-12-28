@@ -1,0 +1,35 @@
+question,group,round,notes,spare,archive,abstract_lengths,body_lengths,notes_chars,spare_chars,archive_chars,archive_dropped,spare_sources,archive_sources
+09ba9854_abs,absence,1,5,5,5,112 126 137 136 64 99 141 147,492 546 393 352,2773,3621,3973,1,session-05#6 session-11#8 session-11#4 session-05#8,session-05#6 session-11#1 session-11#4
+09ba9854_abs,absence,2,5,5,5,112 126 137 136 64 99 141 147,492 546 393 352,2773,3621,3973,1,session-05#6 session-11#8 session-11#4 session-05#8,session-05#6 session-11#1 session-11#4
+a96c20ee_abs,absence,1,5,0,0,169 111 156 107 116 195 151 188,254 145 433 409,2462,3634,3634,0,session-10#0 session-11#0 session-10#6 session-08#10,session-10#0 session-11#0 session-10#6 session-08#10
+a96c20ee_abs,absence,2,5,0,0,169 111 156 107 116 195 151 188,254 145 433 409,2462,3634,3634,0,session-10#0 session-11#0 session-10#6 session-08#10,session-10#0 session-11#0 session-10#6 session-08#10
+eeda8a6d_abs,absence,1,5,5,5,73 123 133 140 137 116 139 84,196 254 242 327,1992,3071,3071,0,session-10#0 session-10#4 session-10#10 session-10#6,session-10#0 session-10#4 session-10#10 session-10#6
+eeda8a6d_abs,absence,2,5,5,5,73 123 133 140 137 116 139 84,196 254 242 327,1992,3071,3071,0,session-10#0 session-10#4 session-10#10 session-10#6,session-10#0 session-10#4 session-10#10 session-10#6
+gpt4_70e84552_abs,absence,1,5,5,5,102 230 85 93 145 116 134 112,199 518 194 253,2209,3780,3780,0,session-11#0 session-04#11,session-11#0 session-04#11
+gpt4_70e84552_abs,absence,2,0,5,5,102 230 85 93 145 116 134 112,199 518 194 253,2209,3780,3780,0,session-11#0 session-04#11,session-11#0 session-04#11
+72e3ee87,correct,1,5,5,5,79 140 100 78 150 109 136 206,319 931 244 147,2667,3912,3996,1,session-11#8 session-10#0 session-03#2 session-10#2,session-11#8 session-10#1
+72e3ee87,correct,2,5,5,5,79 140 100 78 150 109 136 206,319 931 244 147,2667,3912,3996,1,session-11#8 session-10#0 session-03#2 session-10#2,session-11#8 session-10#1
+eeda8a6d,correct,1,5,5,0,156 129 179 107 179 116 144 97,602 335 442 621,3135,3998,3637,2,session-04#10 session-10#2 session-08#0 session-02#2,session-04#10 session-01#7
+eeda8a6d,correct,2,5,5,5,156 129 179 107 179 116 144 97,602 335 442 621,3135,3998,3637,2,session-04#10 session-10#2 session-08#0 session-02#2,session-04#10 session-01#7
+gpt4_2d58bcd6,correct,1,0,5,0,120 88 95 122 170 143 191 80,429 205 255 852,2778,3892,3327,1,session-04#0 session-04#2 session-02#9 session-01#9,session-04#0 session-04#2 session-11#0 session-02#9
+gpt4_2d58bcd6,correct,2,0,5,0,120 88 95 122 170 143 191 80,429 205 255 852,2778,3892,3327,1,session-04#0 session-04#2 session-02#9 session-01#9,session-04#0 session-04#2 session-11#0 session-02#9
+aae3761f,multiple,1,0,0,0,160 116 116 129 128 115 113 113,372 310 192 361,2253,3789,3789,0,session-05#4 session-11#1,session-05#4 session-11#1
+aae3761f,multiple,2,0,0,0,160 116 116 129 128 115 113 113,372 310 192 361,2253,3789,3789,0,session-05#4 session-11#1,session-05#4 session-11#1
+d682f1a2,multiple,1,0,0,0,109 116 106 122 174 155 158 79,210 343 229 616,2445,3663,3404,1,session-08#0 session-11#0 session-07#8 session-11#2,session-08#0 session-11#0 session-02#3
+d682f1a2,multiple,2,0,0,0,109 116 106 122 174 155 158 79,210 343 229 616,2445,3663,3404,1,session-08#0 session-11#0 session-07#8 session-11#2,session-08#0 session-11#0 session-02#3
+1d4da289,omitted,1,1,5,5,112 111 96 115 113 70 101 81,534 360 335 241,2297,3886,3886,0,session-11#1 session-05#2,session-11#1 session-05#2
+1d4da289,omitted,2,0,5,5,112 111 96 70 178 115 95 113,534 360 335 293,2440,3972,3735,1,session-11#1,session-11#1 session-05#2
+66f24dbb,omitted,1,2,0,0,107 67 76 122 115 123 124 108,756 181 128 130,2065,3456,3456,0,session-11#5 session-11#7 session-11#2 session-11#4,session-11#5 session-11#7 session-11#2 session-11#4
+66f24dbb,omitted,2,1,2,2,107 67 76 122 115 123 124 108,756 181 128 130,2065,3456,3456,0,session-11#5 session-11#7 session-11#2 session-11#4,session-11#5 session-11#7 session-11#2 session-11#4
+6f9b354f,omitted,1,0,5,5,163 117 103 150 130 106 78 119,487 117 229 299,2126,3022,3022,0,session-11#2 session-10#2 session-10#1 session-11#4,session-11#2 session-10#2 session-10#1 session-11#4
+6f9b354f,omitted,2,0,5,5,163 117 103 150 130 106 78 119,487 117 229 299,2126,3022,3022,0,session-11#2 session-10#2 session-10#1 session-11#4,session-11#2 session-10#2 session-10#1 session-11#4
+778164c6,omitted,1,0,0,0,95 102 120 188 111 59 116 109,249 307 342 847,2673,3996,3359,1,session-11#3 session-11#2 session-11#8 session-11#0,session-11#3 session-11#5 session-11#2
+778164c6,omitted,2,0,5,0,95 102 120 188 111 59 119 126,249 307 342 847,2693,3919,3379,1,session-11#3 session-11#2 session-11#8,session-11#3 session-11#5 session-11#2
+ad7109d1,omitted,1,0,5,5,126 124 72 227 79 120 115 133,362 415 197 883,2881,3999,3342,1,session-11#4 session-07#4 session-11#2 session-09#0,session-11#4 session-07#4 session-11#2 session-07#2
+ad7109d1,omitted,2,0,5,5,126 124 72 227 79 120 115 133,362 415 197 883,2881,3999,3342,1,session-11#4 session-07#4 session-11#2 session-09#0,session-11#4 session-07#4 session-11#2 session-07#2
+2ebe6c90,time,1,0,0,5,102 181 119 138 109 134 133 76,283 1343 644 619,3909,3909,3954,2,,session-11#0 session-10#0 session-04#10 session-11#6
+2ebe6c90,time,2,0,0,5,102 181 119 138 109 134 133 76,283 1343 644 619,3909,3909,3954,2,,session-11#0 session-10#0 session-04#10 session-11#6
+982b5123,time,1,0,0,5,126 113 142 134 134 119 202 113,298 290 632 826,3157,3963,3538,1,session-10#0 session-11#0 session-05#0,session-10#0 session-11#0 session-09#2 session-11#8
+982b5123,time,2,0,0,0,126 113 142 134 134 119 202 113,298 290 632 826,3157,3963,3538,1,session-10#0 session-11#0 session-05#0,session-10#0 session-11#0 session-09#2 session-11#8
+gpt4_2487a7cb,time,1,0,5,5,103 165 134 77 130 84 78 101,306 1093 271 338,2908,3989,3810,2,session-10#2 session-11#10 session-09#22,session-10#2 session-11#10 session-10#0 session-10#8
+gpt4_2487a7cb,time,2,0,5,5,103 165 134 77 130 84 78 101,306 1093 271 338,2908,3989,3810,2,session-10#2 session-11#10 session-09#22,session-10#2 session-11#10 session-10#0 session-10#8

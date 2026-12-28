@@ -43,7 +43,7 @@ def cli(store, capsys, *args, code=0):
     return json.loads(output.err if code else output.out)
 
 
-def test_write_distill_read_and_bound_evidence_without_searching_raw(store, capsys, monkeypatch):
+def test_distilled_citation_in_context_and_explicit_trace(store, capsys):
     appended = store.archive.append_session(
         "write",
         [
@@ -63,6 +63,8 @@ def test_write_distill_read_and_bound_evidence_without_searching_raw(store, caps
     name = report.batches[0].written[0]
     hits = Recall(store).recall("aquarium")
     assert hits[0].name == name and hits[0].source == "memory"
+    assert "AQ-731" in context.build(store, "aquarium").text
+    store.config.recall.evidence_enabled = False
     assert "AQ-731" not in context.build(store, "aquarium").text
     for level in ("abstract", "outline", "full"):
         read = cli(store, capsys, "read", name, "--level", level)
@@ -321,3 +323,15 @@ def test_agentic_exam_uses_memory_first_and_bound_trace():
     assert "mem trace <name>" in preamble
     assert 'mem context "<what you are about to do>"' in prompts.skill()
     assert "mem trace" in prompts.skill()
+
+
+def test_trace_distinguishes_assistant_estimates_without_changing_messages(store, evidence):
+    reference = "sessions/alpha#0-1"
+    result = store.trace_evidence(evidence.name, reference).as_dict()
+    user = store.trace_evidence(evidence.name, "sessions/alpha#0").as_dict()
+    store.config.recall.evidence_enabled = False
+    baseline = store.trace_evidence(evidence.name, reference).as_dict()
+    assert "assistant estimates" in result["notice"]
+    assert "missing" in result["notice"]
+    assert user["notice"] == baseline["notice"]
+    assert {**result, "notice": baseline["notice"]} == baseline

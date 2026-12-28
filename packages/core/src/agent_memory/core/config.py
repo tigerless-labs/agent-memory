@@ -92,6 +92,13 @@ class RecallConfig:
     memory_md_weight_floor: float = 0.75
     synthesis_hint: bool = True
     context_full_text_entries: int = 4
+    context_chars: int = 4000
+    evidence_enabled: bool = True
+    evidence_chars: int = 1600
+    evidence_messages: int = 4
+    evidence_scan_bytes: int = 2_097_152
+    evidence_scan_files: int = 512
+    evidence_snapshot: str = ""
     injection_enabled: bool = True
     injection_budget_bytes: int = 8192
     anchor_context_chars: int = 160
@@ -241,6 +248,15 @@ class Config:
             )
         if not isinstance(self.manage.review_raw_session_evidence, bool):
             raise ValueError("manage.review_raw_session_evidence must be a boolean")
+        r = self.recall
+        if not isinstance(r.evidence_enabled, bool) or not isinstance(r.evidence_snapshot, str):
+            raise ValueError("invalid evidence authority")
+        if (
+            r.context_chars <= 0
+            or not (0 <= r.evidence_chars <= r.context_chars)
+            or min(r.evidence_scan_files, r.evidence_scan_bytes, r.evidence_messages) < 0
+        ):
+            raise ValueError("invalid context evidence limits")
         self._validate_write_jobs()
 
     def _validate_write_jobs(self) -> None:
@@ -284,10 +300,22 @@ class Config:
         import hashlib
         import json
 
+        recall = dataclasses.asdict(self.recall)
+        if self.recall.evidence_enabled:
+            recall["evidence_policy"] = "topic-terms-speaker-v3"
+            recall["archive_available"] = (
+                self.storage.archive_sessions_enabled and self.write.session_archive_enabled
+            )
+        else:
+            recall = {
+                k: v
+                for k, v in recall.items()
+                if not k.startswith("evidence_") and k != "context_chars"
+            }
         payload = json.dumps(
             {
                 "index": self._index_knobs_shaping_recall(),
-                "recall": dataclasses.asdict(self.recall),
+                "recall": recall,
             },
             sort_keys=True,
         )

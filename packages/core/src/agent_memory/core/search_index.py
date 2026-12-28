@@ -28,8 +28,10 @@ class Candidate:
     relevance: float
 
 
-def to_match_query(query: str, tokenizer: str = TOKENIZER_ASCII) -> str:
-    tokens = query_tokens(query, tokenizer)
+def to_match_query(
+    query: str, tokenizer: str = TOKENIZER_ASCII, *, exclude: frozenset[str] = frozenset()
+) -> str:
+    tokens = (term for term in query_tokens(query, tokenizer) if term not in exclude)
     return " OR ".join(f'"{token}"' for token in dict.fromkeys(tokens))
 
 

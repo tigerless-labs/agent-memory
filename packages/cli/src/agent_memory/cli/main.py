@@ -464,6 +464,7 @@ def _context(store: Store, args: argparse.Namespace) -> dict[str, object]:
     return {
         "query": args.query,
         "entries": built.entries,
+        **({"evidence_messages": built.evidence_messages} if built.evidence_messages else {}),
         "names": list(built.names),
         "recall_fingerprint": store.config.recall_fingerprint(),
         "text": built.text,

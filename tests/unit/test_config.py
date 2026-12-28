@@ -138,8 +138,11 @@ def test_vector_knobs_leave_the_recall_fingerprint_alone_while_disabled():
     assert config.recall_fingerprint() == before
 
 
-def test_default_recall_fingerprint_matches_memory_only_policy():
-    assert Config.default().recall_fingerprint() == "095bbeed229b30f0"
+def test_disabled_evidence_matches_memory_only_policy():
+    config = Config.default()
+    assert config.recall_fingerprint() != "095bbeed229b30f0"
+    config.recall.evidence_enabled = False
+    assert config.recall_fingerprint() == "095bbeed229b30f0"
 
 
 def test_enabling_vector_changes_the_recall_fingerprint_and_so_does_the_model():

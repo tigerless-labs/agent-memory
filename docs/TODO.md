@@ -2,6 +2,10 @@
 
 ## Read policy follow-up
 
+- Evaluate [Context](design/raw-evidence-reads.md) abstention and multi-session questions
+  on an independent panel. Include fixed Trace exposure to assistant estimates alongside
+  user statements and check whether each required input is grounded.
+
 - Evaluate the memory-first reading policy with observed exposure before attributing
   answer changes to bounded Trace or optional Vector candidates.
 
