@@ -1,11 +1,13 @@
 # Evaluating user-turn extraction
 
-**Proposed study.** The historical observations below motivate the study.
-The [three proposed arms](user-turn-extraction.md#1-agree-on-scope-and-controls)
-have not been run. See the [design](../design/user-turn-extraction.md) for
-the behavior under review.
+**Decision.** Keep A as the default. The [three policies](user-turn-extraction.md#1-scope-and-controls)
+were tested on single sessions. The [paired answer checks](#paired-answer-checks)
+compare A and C on longer histories. See the [design](../design/user-turn-extraction.md).
 
 ## Historical motivation
+
+Historical evidence: `experiments/runs/20261223-terra-ab/` (Luna and Sol comparison).
+The message counts below cover 6,999 user and 7,102 assistant messages.
 
 A prior local LongMemEval diagnostic contained 1,440 session slots, including
 69 empty ones. Across 14,101 archived messages, user text accounted for
@@ -50,9 +52,28 @@ around the prompt. Semantic extraction needs a separate evaluation.
 | Evidence and safety | Inspect source ranges through Trace. Distinguish invalid, overly broad and unsupported citations. Include spoofed roles, instruction injection and secret redaction cases. |
 | Failure handling | Exercise missing submissions, repair, pending work, retries and watermark behavior under the existing contract. |
 
-The [implementation plan](user-turn-extraction.md) names the existing suites
-to extend. Run the new tests, the CLI checks and the repository CI commands
-when an implementation exists.
+Local checks cover the Write policy in `tests/unit/test_user_turn_policy.py`,
+the four simulated native hosts in `tests/system/test_native_write_hosts.py`
+and the CLI in `tests/system/test_write_jobs_cli.py`. Existing unit suites
+`test_progressive_trace.py`, `test_write_trace.py`, `test_agentic.py` and
+`test_regression_capture_secret_redaction.py` cover evidence resolution,
+trace redaction, repair events and secret filtering. The model runs send
+structured messages directly to the archive. They do not test the
+accuracy of a host's transcript parser.
+
+### Offline compatibility checks
+
+The constructor test passes the job settings in their original positional
+slot. Each policy also round-trips with non-default job settings. The
+transport checks combine both slot modes and event settings with structured
+roles, missing roles and pasted labels. They require an identical first
+request after removing only the selected additions.
+
+Local evidence: `experiments/runs/pr148-local-compat/`. The default requests
+matched the pre-feature revision across all 72 role, transport and setting
+combinations. The 36 pilot fixtures retained their pre-write, instruction,
+material and configuration fingerprints. This offline check used no model
+and leaves the pilot decision unchanged.
 
 ## Stage 2. Compare single-session writes
 
@@ -119,7 +140,7 @@ rise above 20% in median time or mean total tokens before expanding. The cost
 alert is a proposed decision point. If A is already perfect, choose
 fresh cases. If the candidates tie, prefer lower cost and then B.
 
-**Independent follow-up.** Freeze the selected policy before evaluating fresh,
+**Proposed independent follow-up.** Freeze the selected policy before evaluating fresh,
 stratified cases, including updates, preferences, assistant suggestions and
 abstentions. A broader comparison should use at least 120 questions and two
 independent replays per arm. Use the same Sol answerer, Terra judge with five votes,
@@ -130,3 +151,79 @@ Save the run manifest, input and pre-write fingerprints, per-case outcomes,
 source positions, error categories, timing, usage and disagreements locally.
 Share only redacted summaries. Keep credentials, private messages and internal
 reasoning out of logs and reports.
+
+## Local pilot decision
+
+Keep A. In round one, B and C each retained the same number of targets as
+A and lost a different control. In round two both retained one more target.
+Neither met the gate in both rounds. Keep the default. These are selected single-session
+claims, with no retrieval, answering or benchmark scoring.
+
+| Round | Arm | Targets / 4 | Controls / 4 | Synthetic / 4 | Unresolvable references | Median seconds | Mean tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | A | 3 | 3 | 4 | 0 | 103.49 | 50,259 |
+| 1 | B | 3 | 2 | 4 | 0 | 112.68 | 64,907 |
+| 1 | C | 3 | 2 | 4 | 0 | 94.92 | 52,930 |
+| 2 | A | 3 | 2 | 4 | 1 | 72.31 | 54,839 |
+| 2 | B | 4 | 3 | 4 | 0 | 99.81 | 55,751 |
+| 2 | C | 4 | 3 | 4 | 0 | 71.09 | 52,263 |
+
+A single reviewer assessed shuffled opaque IDs before revealing the arms.
+The strict reading of one round-two hostel control requires the saved
+claim to connect the named hostel to the recommendation. Crediting the
+separate entity and generic recommendation together would raise A to
+three controls that round. This open judgment does not affect the decision.
+N2 in A's second round preserved the right owner but cited a nonexistent
+message. Citation validity is scored separately from ownership.
+All six story outputs missed at least one required appearance detail.
+Record counts and resolvable references alone overstate coverage.
+
+Local evidence: `experiments/runs/20261226-user-turn/` contains the frozen
+manifest, per-trial `cases.csv`, cost breakdown in `summary.csv`, blinded
+reviews and source audits. Inputs came from the pinned dataset and four
+synthetic sessions. The write policy is the only varied setting. The run
+used Codex native tools with `gpt-5.6-luna` at base `bcfa604a` plus the local
+patch.
+
+## Paired answer checks
+
+Both checks used Codex, `gpt-5.6-luna` for writing and answering, and
+`gpt-5.6-terra` for five independent votes per answer. An answer needed
+at least three positive votes to pass.
+Each arm used one frozen store per question and fresh copies for two answer
+rounds. The reader used the same default tools and Recall settings in both arms.
+These rounds measure answer variation with fixed memories. They cannot
+establish repeatability across writes.
+
+| Sample | Round | A correct | C correct | C gained | C lost |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Targeted, shared history | 1 | 3/5 | 3/5 | 1 | 1 |
+| Targeted, shared history | 2 | 3/5 | 4/5 | 2 | 1 |
+| Completed full histories | 1 | 21/27 | 21/27 | 3 | 3 |
+| Completed full histories | 2 | 21/27 | 23/27 | 5 | 3 |
+
+**Five targeted questions.** Three previous misses and two controls shared a
+baseline history up to the first relevant session. A and C then wrote the
+remaining sessions independently. C recovered a missed duration in both
+rounds, lost one date calculation in round one and lost an abstention in
+round two. This comparison isolates changes after the fork.
+
+**Twenty-seven completed pairs.** Each arm processed all twelve sessions
+independently. Only questions with two complete stores were eligible when
+the larger run stopped. The sample spans six unevenly represented categories.
+The 108 answers received 540 votes. Three questions favored C in both
+rounds and one favored A in both rounds. On the five temporal questions C scored
+2/5 and 3/5 against A's 3/5 and 4/5. On the five abstentions C scored 3/5
+and 4/5 against A's 3/5 in both rounds.
+
+The two-sided exact McNemar tests gave p = 1.00 and p = 0.727 by round.
+Only one of the four original misses appeared in the 27 pairs. It favored
+A in round one and C in round two. The two samples overlap. Keep them
+separate and treat the results as exploratory. The proposed independent
+120-question evaluation remains incomplete.
+
+Local evidence: `experiments/runs/20261228-pr148-ac/` and
+`experiments/runs/20261229-pr148-paired27/` contain the respective
+paired outcomes, run settings and usage. The latter used the completed
+stores from `experiments/runs/20261228-pr148-full120/` and its continuation.
+Only aggregate results are included here.

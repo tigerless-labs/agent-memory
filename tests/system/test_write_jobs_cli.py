@@ -411,6 +411,8 @@ def after(flag):
 
 if "--mcp-config" in argv:
     prompt = sys.stdin.read()
+    with open(after("--system-prompt-file"), encoding="utf-8") as handle:
+        system = handle.read()
     server = next(iter(json.loads(after("--mcp-config"))["mcpServers"].values()))
 else:
     raise SystemExit("unexpected claude invocation")
@@ -432,7 +434,12 @@ for index, (name, arguments) in enumerate(json.loads(os.environ["FAKE_HOST_SCRIP
 child.stdin.close()
 child.wait()
 with open(os.environ["FAKE_HOST_LOG"], "a", encoding="utf-8") as log:
-    record = {{"argv": argv, "executor": os.environ.get("AGENT_MEMORY_EXECUTOR")}}
+    record = {{
+        "argv": argv,
+        "system": system,
+        "prompt": prompt,
+        "executor": os.environ.get("AGENT_MEMORY_EXECUTOR"),
+    }}
     log.write(json.dumps(record) + "\\n")
 print("done")
 """
@@ -476,6 +483,41 @@ def test_mem_distill_job_runs_one_job_end_to_end_with_the_deterministic_host(
     assert Watermark(store.layout).read("boundary").distilled == 2
     seen = [json.loads(line) for line in (tmp_path / "host-log.jsonl").read_text().splitlines()]
     assert seen[0]["executor"] == "1"
+
+
+def test_the_configured_user_turn_policy_reaches_the_host_through_a_distill_job(
+    store, tmp_path, monkeypatch, python_executable, capsys
+):
+    from agent_memory.core import prompts
+    from agent_memory.core.config import USER_TURN_POLICY_FIRST_REVIEW
+
+    store.config.write.user_turn_policy = USER_TURN_POLICY_FIRST_REVIEW
+    store.config.save(store.root)
+    count = 2
+    _capture(store, count=count)
+    job = WriteJobs(store).enqueue("boundary", "claude-code")
+    binary = _fake_host(python_executable, tmp_path)
+    monkeypatch.setenv("PATH", f"{binary.parent}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv(
+        "FAKE_HOST_SCRIPT",
+        json.dumps([[toolkit.TOOL_SUBMIT, {"operations": [_operation()]}]]),
+    )
+    monkeypatch.setenv("FAKE_HOST_LOG", str(tmp_path / "host-log.jsonl"))
+
+    code = main(
+        ["--store", str(store.root), "--json", "distill", "--job", job.id]
+        + ["--source-host", "claude-code"]
+    )
+
+    assert code == EXIT_OK
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["distilled"][0]["batches"][0]["written"]
+    assert Watermark(store.layout).read("boundary").distilled == count
+    seen = [json.loads(line) for line in (tmp_path / "host-log.jsonl").read_text().splitlines()]
+    assert len(seen) == 1
+    assert prompts.USER_TURN_FIRST in seen[0]["system"]
+    assert prompts.USER_TURN_REVIEW in seen[0]["system"]
+    assert prompts.USER_TURN_FIRST not in seen[0]["prompt"]
 
 
 def test_mem_distill_drain_claims_and_runs_every_due_job(

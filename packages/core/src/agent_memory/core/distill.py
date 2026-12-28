@@ -11,9 +11,10 @@ import dataclasses
 from collections.abc import Callable
 
 from . import agentic, batching, pending, prompts, reconcile, render
+from .config import USER_TURN_POLICY_BASELINE
 from .errors import FieldError, ValidationError
 from .locking import file_lock
-from .sessions import Message, Pointer, render_pointer
+from .sessions import USER_ROLES, Message, Pointer, render_pointer
 from .store import BatchResult, Rejected, Store
 from .watermark import Watermark
 from .write_trace import WriteTrace
@@ -79,6 +80,7 @@ def distill(
             render.conversation(batch),
             slot_table=config.slot_table,
             event_lane=config.event_lane,
+            user_turn_policy=_user_turn_policy(batch, config.user_turn_policy),
         )
         outcome = agentic.negotiate(store, sheet, brief, ask, config, trace=trace)
         if outcome.errors:
@@ -117,6 +119,12 @@ def distill(
             )
         )
     return DistillReport(session=session, batches=tuple(reports), consumed=distilled)
+
+
+def _user_turn_policy(batch: list[Message], configured: str) -> str:
+    if any(message.role.strip().lower() in USER_ROLES for message in batch):
+        return configured
+    return USER_TURN_POLICY_BASELINE
 
 
 def _apply(

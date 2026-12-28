@@ -23,6 +23,12 @@ DREAM_CLAIM_ID_LENGTH = 20
 DREAM_ERROR_MAX_CHARS = 1000
 STATE_JSON_INDENT = 2
 DEFAULT_STORE = "~/agent-memory-store"
+USER_TURN_POLICY_BASELINE = "baseline"
+USER_TURN_POLICY_FIRST = "user_first"
+USER_TURN_POLICY_FIRST_REVIEW = "user_first_review"
+SUPPORTED_USER_TURN_POLICIES = frozenset(
+    {USER_TURN_POLICY_BASELINE, USER_TURN_POLICY_FIRST, USER_TURN_POLICY_FIRST_REVIEW}
+)
 LEGACY_KNOBS = {
     "index": frozenset({"raw_chunk_chars"}),
     "recall": frozenset({"deep_limit_multiplier", "raw_enabled", "raw_relevance_factor"}),
@@ -161,6 +167,7 @@ class WriteConfig:
     max_rounds: int = 3
     tool_result_chars: int = 4000
     jobs: WriteJobsConfig = dataclasses.field(default_factory=WriteJobsConfig)
+    user_turn_policy: str = USER_TURN_POLICY_BASELINE
 
 
 @dataclasses.dataclass
@@ -242,6 +249,7 @@ class Config:
         if not isinstance(self.manage.review_raw_session_evidence, bool):
             raise ValueError("manage.review_raw_session_evidence must be a boolean")
         self._validate_write_jobs()
+        validate_user_turn_policy(self.write.user_turn_policy)
 
     def _validate_write_jobs(self) -> None:
         jobs = self.write.jobs
@@ -298,6 +306,14 @@ class Config:
         if not self.index.vector_enabled:
             del knobs["vector_enabled"], knobs["vector_model"]
         return knobs
+
+
+def validate_user_turn_policy(policy: str) -> None:
+    if policy not in SUPPORTED_USER_TURN_POLICIES:
+        raise ValueError(
+            f"write.user_turn_policy must be one of {sorted(SUPPORTED_USER_TURN_POLICIES)}, "
+            f"got {policy!r}"
+        )
 
 
 def resolve_store_root(explicit: str | pathlib.Path | None = None) -> pathlib.Path:

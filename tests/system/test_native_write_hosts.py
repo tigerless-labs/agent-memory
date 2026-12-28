@@ -6,8 +6,13 @@ import pathlib
 import sys
 
 import pytest
-from agent_memory.core import distill, sessions, toolkit
-from agent_memory.core.config import ExecutorConfig
+from agent_memory.core import distill, prompts, sessions, toolkit
+from agent_memory.core.config import (
+    USER_TURN_POLICY_BASELINE,
+    USER_TURN_POLICY_FIRST,
+    USER_TURN_POLICY_FIRST_REVIEW,
+    ExecutorConfig,
+)
 from agent_memory.core.errors import ValidationError
 from agent_memory.core.watermark import Watermark
 from agent_memory.executor import distiller as executor_distiller
@@ -127,9 +132,13 @@ def _supersede(handle):
     "name",
     [hosts.HOST_CLAUDE_CODE, hosts.HOST_CODEX, hosts.HOST_HERMES, hosts.HOST_MUSE_CODE],
 )
+@pytest.mark.parametrize(
+    "policy", [USER_TURN_POLICY_BASELINE, USER_TURN_POLICY_FIRST, USER_TURN_POLICY_FIRST_REVIEW]
+)
 def test_a_host_distills_a_batch_through_the_toolkit_adapter(
-    name, store, tmp_path, monkeypatch, python_executable
+    name, store, tmp_path, monkeypatch, python_executable, policy
 ):
+    store.config.write.user_turn_policy = policy
     if name == hosts.HOST_HERMES:
         monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes-root"))
     old, messages = _batch(store)
@@ -157,6 +166,10 @@ def test_a_host_distills_a_batch_through_the_toolkit_adapter(
     assert "our queue timeout is 30 seconds" in seen["stdin"].lower()
     assert ("our queue timeout is 30 seconds" in seen["system"].lower()) == (
         name in (hosts.HOST_HERMES, hosts.HOST_MUSE_CODE)
+    )
+    assert seen["system"].count(prompts.USER_TURN_FIRST) == (policy != USER_TURN_POLICY_BASELINE)
+    assert seen["system"].count(prompts.USER_TURN_REVIEW) == (
+        policy == USER_TURN_POLICY_FIRST_REVIEW
     )
     assert toolkit.TOOL_SUBMIT in seen["system"]
     assert seen["executor"] == "1"

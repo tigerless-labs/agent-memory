@@ -23,6 +23,7 @@ POINTER_SEPARATOR = "#"
 RANGE_SEPARATOR = "-"
 ROLE_SEPARATOR = ": "
 KNOWN_ROLES = frozenset({"user", "assistant", "system", "tool", "human", "ai"})
+USER_ROLES = frozenset({"user", "human"})
 KEY_INDEX = "index"
 KEY_ROLE = "role"
 KEY_TEXT = "text"
