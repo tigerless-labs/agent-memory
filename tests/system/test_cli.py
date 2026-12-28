@@ -643,3 +643,21 @@ def test_global_flags_are_accepted_after_a_nested_subcommand(subcommands):
     assert args.store == "/tmp/store"
     assert args.json is True
     assert args.agent == "nested-flags"
+
+
+def test_context_cli_switch_and_observation_privacy(cli, monkeypatch, tmp_path):
+    store = Store(cli.root)
+    store.archive.append_session("chat", ["user: Network 500Mbps"])
+    store.record(
+        name="network", type="fact", abstract="Network plan", provenance=["sessions/chat#0"]
+    )
+    logs = tmp_path / "events"
+    monkeypatch.setenv("AGENT_MEMORY_OBSERVATION_DIR", str(logs))
+    result = cli("context", "network")
+    assert "500Mbps" in result["text"] and result["evidence_messages"] == 1
+    assert "500Mbps" not in (logs / "tools.jsonl").read_text()
+    assert "500Mbps" not in str(cli("recall", "network"))
+    store.config.recall.evidence_enabled = False
+    store.config.save(cli.root)
+    assert "500Mbps" not in cli("context", "network")["text"]
+    assert "500Mbps" in str(cli("trace", "network"))

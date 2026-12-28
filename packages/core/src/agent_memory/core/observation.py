@@ -58,6 +58,12 @@ def emit(kind: str, *, directory: str | None = None, channel: str = "tools", **d
     if not target:
         return
     try:
+        if channel == "host":
+            from .evidence import NOTICE
+
+            for stream in ("stdout", "stderr"):
+                if NOTICE.strip() in str(data.get(stream, "")):
+                    data[stream] = "[historical context omitted]"
         path = pathlib.Path(target)
         path.mkdir(parents=True, exist_ok=True, mode=DIRECTORY_MODE)
         event = bounded(
@@ -131,7 +137,11 @@ def invoke(handler, store, args):
     emit("tool_start", arguments=arguments)
     try:
         result = handler(store, args)
-        emit("tool_return", command=args.command, result=result)
+        observed = result
+        if args.command == "context":
+            observed = {key: value for key, value in result.items() if key != "text"}
+            observed["context_chars"] = len(result["text"])
+        emit("tool_return", command=args.command, result=observed)
         return result
     except Exception as error:
         emit("tool_error", command=args.command, error_type=type(error).__name__)

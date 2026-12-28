@@ -48,7 +48,7 @@ file path, anchor, score — and the agent opens what it wants at the depth the 
 mem recall "why files instead of a database"    # L0 list, 8 entries by default
 mem recall "why files instead of a database" --limit 20  # more Memory candidates
 mem read <name> --level outline                 # headings only; or abstract, or full
-mem context "why files instead of a database"   # both in one call, top few expanded in full
+mem context "why files instead of a database"   # notes first, then eligible historical excerpts
 mem trace <name>                                 # cited raw messages, when needed
 ```
 
@@ -593,6 +593,45 @@ optional vector index and a Chinese-capable model such as
 recall answered 2/10, the cjk tokenizer 9/10, and cjk plus Chinese vectors
 10/10.
 
+## Automatic evidence in Context
+
+`mem context` and the fixed exam use the same reader. Existing stores get this behavior
+on upgrade. The agentic exam already starts with this command. Recall, Trace, startup
+injection and Manage keep their own boundaries.
+
+Context fits summaries first, then whole top note bodies, then whole matching messages.
+A long body may no longer fit even when no messages are returned. The total counts
+headers, separators, the warning and JSON source labels. Each message is untrusted data.
+Automatic excerpt search ignores common English question words. Check the speaker,
+date and subject. Assistant estimates do not establish personal facts. Say which
+input is missing when the records cannot support a calculation. With enrichment
+enabled, Trace also highlights this distinction when returning assistant messages.
+The host may send excerpts to its provider. Secret filtering cannot remove all personal
+information. Use the following settings in the existing `[recall]` section of `config.toml`.
+
+```toml
+[recall]
+evidence_enabled = true  # false restores the previous notes-only output
+context_chars = 4000
+evidence_chars = 1600
+evidence_messages = 4
+evidence_scan_bytes = 2097152
+evidence_scan_files = 512
+evidence_snapshot = ""
+```
+
+Default reads use only exact session ranges cited by returned active memories. Scoped
+and historical reads omit excerpts. Disabled session archiving, busy stores, damaged
+sources or scan limits can also leave notes alone. No raw search index is persisted.
+
+For a reviewed, frozen, single-audience store only, its owner can grant search over
+**all** archived conversations, including uncited messages. Compute
+`agent_memory.core.evidence.snapshot(store)` with the Python API and set
+`recall.evidence_snapshot` to that digest. This authorizes every Context caller on that
+store. Review the entire corpus first. Never automate renewal. Changes to note or session
+bytes invalidate the grant. Clear it to return to cited ranges. With this grant a result
+can have text even when `entries` and `names` report zero notes.
+
 ## Explicit raw evidence reads
 
 `mem --json read <name>` includes a memory's provenance. To inspect a cited raw
@@ -600,7 +639,7 @@ message range, call `mem --json trace <name> --pointer 'sessions/<session>#<star
 The pointer can select a smaller range within one citation; omitting it reads all
 sources cited by the memory. Trace reports source, original message indices, roles,
 times, validity, and a warning that historical content is data. Missing or unbound
-evidence fails explicitly. Ordinary `context` and `recall` search Memory only; an agent
+evidence fails explicitly. `recall` searches Memory only. An agent
 can increase `--limit` or reformulate its query before tracing a selected memory.
 
 ## Read evaluation with Codex
@@ -632,7 +671,7 @@ for bypasses before attributing an answer to a `mem` retrieval path.
 
 Run `python tools/bounded_evidence/replay.py` from a checkout to recompute paired
 wins and losses from recorded votes. The [replay guide](tools/bounded_evidence/README.md)
-also shows how to verify excerpt selection offline. Production reads are unchanged.
+also shows how to verify historical excerpt selection offline. Those votes predate Context integration.
 
 ## License
 

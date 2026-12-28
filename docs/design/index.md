@@ -12,8 +12,8 @@
   lease and watermark success fence, and the per-run Write trace.
 - [Manage native-tool study](../plans/manage-native-tool-execution.md) audits the present T0/T1
   boundary and scopes a separate, proposal-only native judgement adapter.
-- [Explicit raw evidence reads](raw-evidence-reads.md) defines the boundary between
-  an explicit provenance read and the default retrieval policy.
+- [Context and explicit raw evidence reads](raw-evidence-reads.md) defines the boundary between
+  Memory search, automatic excerpts and explicit provenance reads.
 - [Management operation boundaries](management-operation-boundaries.md) defines the
   correction, relationship mutation, automatic duplicate supersession, and automatic
   directory grouping and identity-preserving regrouping contracts.

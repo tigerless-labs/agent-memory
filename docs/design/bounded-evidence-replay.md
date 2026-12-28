@@ -4,9 +4,9 @@ A summary can omit the detail a question needs. A related conversation can also
 suggest an answer the user never gave. This pilot measures both outcomes on the
 same questions with the same initial Memory hits.
 
-## Decision
+## Historical pilot
 
-Keep [explicit raw evidence reads](raw-evidence-reads.md) unchanged. Compare three
+The pilot kept production reads unchanged and compared three
 ways to assemble a fixed exam in an isolated benchmark. The control keeps notes.
 The notes-first policy uses only spare space for historical messages. The
 excerpts-first policy reserves space for matching messages and repacks the notes.
@@ -14,8 +14,8 @@ It can expose a missing date at the cost of losing a useful note.
 
 A single budget covers the returned notes, whole excerpts, source references and
 a warning that historical text is data. Each question owns a separate archive.
-The replay searches that archive independently of citations. This authority
-exists only in the benchmark. It grants no new access to Recall, Trace or a host.
+The replay searches that archive independently of citations. Production
+[Context](raw-evidence-reads.md) requires separate authority for this broader search.
 
 ## What a reviewer can verify
 
@@ -27,5 +27,4 @@ The [replay guide](../../tools/bounded_evidence/README.md) separates three obser
 
 A source position cannot prove a fact was used. A different message or a summary
 can contain the same fact. Recorded votes cannot predict a new model run.
-Require independent evaluation on representative questions and a scoped archive
-access policy before considering any change to production defaults.
+Require independent evaluation on representative questions before claiming an accuracy gain.

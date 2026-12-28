@@ -4,7 +4,7 @@ This diagnostic compares three ways to fit notes and historical messages into
 the same space. In a targeted sample, keeping the notes and adding excerpts
 fixed 12 answers and broke 2. Both regressions came from the same question.
 The [design](../../docs/design/bounded-evidence-replay.md) explains the
-access boundary. No product setting changes.
+access boundary. The replay is independent of the current Context settings.
 
 ## Reproduce the comparison
 

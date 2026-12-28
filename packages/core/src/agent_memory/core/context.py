@@ -1,20 +1,10 @@
-"""The read surface that decides disclosure itself.
-
-`recall` hands back an L0 list and leaves the ladder to the caller: search again, or open an
-entry, or stop. That delegation is the design's intent for an agent that knows what it is
-looking for, and it is measurably expensive for one that does not — an agent driving its own
-retrieval swings the same store's answers by seven per hundred between identical replays, and
-scores well below the same store read on a fixed policy (P5/fixed, docs in experiments/).
-
-So the ladder is also available as one call: the store runs the recall, opens the top entries
-to full text, and returns a context block ready to be reasoned over. Same retrieval, same
-scoring, same eligibility — the only thing that moves inside is who decides when to stop.
-"""
+"""Build notes first, then use spare space for authorized historical dialogue."""
 
 from __future__ import annotations
 
 import dataclasses
 
+from . import evidence
 from .recall import Recall
 from .store import LEVEL_FULL, Store
 
@@ -29,9 +19,10 @@ class Context:
     text: str
     entries: int
     names: tuple[str, ...]
+    evidence_messages: int = 0
 
     def is_empty(self) -> bool:
-        return self.entries == 0
+        return not (self.entries or self.evidence_messages)
 
 
 def build(
@@ -42,24 +33,33 @@ def build(
     limit: int | None = None,
 ) -> Context:
     hits = Recall(store).recall(query, scope=scope, as_of=as_of, limit=limit)
-    if not hits:
-        return Context(text=NOTHING_FOUND, entries=0, names=())
-
-    full_text_entries = store.config.recall.context_full_text_entries
-    rendered = [
-        _entry(hit, _body(store, hit.name) if position < full_text_entries else "")
-        for position, hit in enumerate(hits)
-    ]
+    cfg = store.config.recall
+    remaining = cfg.context_chars - len(HEADER)
+    rendered = {}
+    for hit in hits:
+        line = ENTRY_SEPARATOR + BULLET + hit.abstract
+        if not cfg.evidence_enabled or len(line) <= remaining:
+            rendered[hit.name] = line
+            remaining -= len(line)
+    for hit in hits[: max(0, cfg.context_full_text_entries)]:
+        if hit.name not in rendered:
+            continue
+        body = _body(store, hit.name)
+        if body.strip() and (not cfg.evidence_enabled or len(body) + 1 <= remaining):
+            rendered[hit.name] += "\n" + body
+            remaining -= len(body) + 1
+    notes = HEADER + "".join(rendered.values()) if rendered else ""
+    extra, count = "", 0
+    if scope is None and as_of is None:
+        extra, count = evidence.supplement(
+            store, query, [h for h in hits if h.name in rendered], notes
+        )
     return Context(
-        text=HEADER + ENTRY_SEPARATOR + ENTRY_SEPARATOR.join(rendered),
-        entries=len(hits),
-        names=tuple(hit.name for hit in hits),
+        text=(notes + extra).lstrip() or NOTHING_FOUND,
+        entries=len(rendered),
+        names=tuple(rendered),
+        evidence_messages=count,
     )
-
-
-def _entry(hit, body: str) -> str:
-    head = BULLET + hit.abstract
-    return f"{head}\n{body}" if body.strip() else head
 
 
 def _body(store: Store, name: str) -> str:
