@@ -13,6 +13,7 @@ KIND_ABSTRACT = "abstract"
 KIND_BODY = "body"
 HEADING_PREFIX = "#"
 FENCE_MARKERS = ("```", "~~~")
+CODE_INDENT_COLUMNS = 4
 
 
 @dataclasses.dataclass(frozen=True)
@@ -56,6 +57,9 @@ def _scan(body: str) -> Iterator[tuple[str, tuple[int, str] | None]]:
     """
     fence: tuple[str, int] | None = None
     for line in body.splitlines():
+        if line.expandtabs(CODE_INDENT_COLUMNS).startswith(" " * CODE_INDENT_COLUMNS):
+            yield line, None
+            continue
         stripped = line.strip()
         marker = _fence(stripped)
         if marker is not None:

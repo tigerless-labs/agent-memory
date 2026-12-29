@@ -93,3 +93,21 @@ def test_a_hash_line_outside_a_fence_is_still_a_heading():
     body = "## One\n\n" + "text " * 60 + "\n## Two\n\n" + "text " * 60 + "\n"
 
     assert [entry.title for entry in outline(body, Config())] == ["One", "Two"]
+
+
+def test_indented_code_is_not_an_outline_entry_or_new_fence():
+    body = (
+        "## Prepare\n\n"
+        + "text " * 60
+        + "\n\n    # shell comment\n    ```\n\n\t# tab-indented comment\n\n"
+        + "   ## Run\n\n"
+        + "text " * 60
+    )
+    assert [entry.title for entry in outline(body, Config())] == ["Prepare", "Run"]
+    assert [chunk.heading for chunk in body_chunks(body)] == ["Prepare", "Run"]
+    assert "# shell comment" in body_chunks(body)[0].text
+
+
+def test_an_indented_fence_marker_does_not_close_a_fenced_block():
+    body = "## Before\n\n```\n    ```\n# inside code\n```\n\n## After\n"
+    assert [entry.title for entry in outline(body, Config())] == ["Before", "After"]
