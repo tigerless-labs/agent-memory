@@ -54,7 +54,9 @@ mem trace <name>                                 # cited raw messages, when need
 
 Index line → abstract → full file → raw material: each rung costs an order of magnitude more
 than the last, and each is a place to stop. Long files add two free rungs — the anchor that
-matched, and an outline computed at read time.
+matched, and an outline computed at read time. Fenced code and indented code within a section do not
+become section headings. Run `mem rebuild` to refresh existing cached chunk anchors after
+a chunking change.
 
 ## Design commitments
 

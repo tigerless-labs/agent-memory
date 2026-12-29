@@ -643,3 +643,22 @@ def test_global_flags_are_accepted_after_a_nested_subcommand(subcommands):
     assert args.store == "/tmp/store"
     assert args.json is True
     assert args.agent == "nested-flags"
+
+
+def test_read_outline_ignores_top_level_indented_code(cli):
+    cli(
+        "record",
+        "--abstract",
+        "Prepare and drain the queue",
+        "--type",
+        "procedure",
+        "--name",
+        "indented-code-runbook",
+        "--body",
+        "# Prepare\n\n    # install dependencies\n    pip install requests\n\n# Drain\nWait.\n",
+    )
+    assert cli("read", "indented-code-runbook", "--level", "outline")["outline"] == [
+        "Prepare",
+        "Drain",
+    ]
+    assert "# install dependencies" in cli("read", "indented-code-runbook")["text"]
