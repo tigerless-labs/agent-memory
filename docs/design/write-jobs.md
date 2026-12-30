@@ -45,7 +45,9 @@ read. Traces are runtime state bounded by size and retention.
 
 The hook enqueues before it spawns the detached worker, which runs that one job; a failed
 spawn leaves the job queued for the next opportunity. SessionStart and empty boundaries —
-where Dream recovery already runs — launch one detached drain worker when due jobs exist.
+where Dream recovery already runs — launch one detached drain worker when due jobs exist. They
+first queue any captured backlog that no job covers: a host may kill a hook after it archives
+and before it enqueues, and that backlog would otherwise hold Dream back for good.
 Single-job failures propagate. A drain reports each failure with a redacted error and
 continues through due jobs so one failure cannot starve later work. `mem jobs` lists,
 inspects — with the job's trace on request — retries, cancels, and collects; doctor reports

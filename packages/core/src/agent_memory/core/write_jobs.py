@@ -114,6 +114,42 @@ class WriteJobs:
                 self._new_job(session, host, trigger_source, target, now),
             )
 
+    def requeue_lost(self, host: str, trigger_source: str = "") -> JobList:
+        """Queue each captured backlog no job covers, as a hook killed before enqueueing leaves it.
+
+        A dead or cancelled job stays given up, and a run that already reached the backlog is
+        not repeated."""
+        watermark = Watermark(self._store.layout, self._store.clock)
+        marks = [watermark.read(session) for session in watermark.sessions()]
+        backlog = [mark for mark in marks if mark.backlog()]
+        if not backlog:
+            return []
+        with self._lock():
+            now = self._now()
+            jobs = sorted(self._load_all(), key=lambda job: (job.created_at, job.id))
+            latest = {job.session: job for job in jobs}
+            open_sessions = {job.session for job in jobs if job.state not in TERMINAL_STATES}
+            requeued = []
+            for mark in backlog:
+                last = latest.get(mark.session)
+                if mark.session in open_sessions or (
+                    last is not None
+                    and (last.state != STATE_SUCCEEDED or last.target >= mark.consumed)
+                ):
+                    continue
+                requeued.append(
+                    self._store_job(
+                        self._new_job(
+                            mark.session,
+                            last.host if last is not None else host,
+                            trigger_source,
+                            mark.consumed,
+                            now,
+                        )
+                    )
+                )
+            return requeued
+
     def _new_job(
         self, session: str, host: str, trigger_source: str, target: int, now: dt.datetime
     ) -> WriteJob:

@@ -139,6 +139,23 @@ def test_an_undrained_queue_launches_no_drain_worker(store, monkeypatch):
     assert drains == []
 
 
+@pytest.mark.parametrize("on_boundary", [True, False])
+def test_session_start_recovers_a_backlog_whose_hook_died_before_the_job(store, on_boundary):
+    store.config.write.distill_on_boundary = on_boundary
+    capture.capture(store, "cut-short", ["user: goodbye"], source="pause")
+    drains = []
+
+    hook_entry.handle(
+        store,
+        {"host": "codex", "hook_event_name": "SessionStart"},
+        dream_launch=lambda *_: None,
+        drain_launch=drains.append,
+    )
+
+    assert len(drains) == int(on_boundary)
+    assert [job.session for job in WriteJobs(store).list()] == ["cut-short"] * on_boundary
+
+
 def test_a_capturing_boundary_offers_no_drain_but_an_empty_one_does(store):
     WriteJobs(store).enqueue("awaiting", "codex")
     drains = []

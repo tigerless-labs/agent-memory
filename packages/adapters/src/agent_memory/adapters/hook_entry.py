@@ -118,7 +118,7 @@ def handle(
     if moment == moments.MOMENT_INJECT:
         response = _inject(store, host)
         (dream_launch or _launch_dream)(store, host)
-        _offer_drain(store, drain_launch)
+        _offer_drain(store, host, drain_launch)
         return response
     if moment in (moments.MOMENT_PAUSE, moments.MOMENT_EVICT):
         return _boundary(
@@ -133,8 +133,11 @@ def handle(
     return {}
 
 
-def _offer_drain(store: Store, drain_launch: DrainLauncher | None) -> None:
-    if WriteJobs(store).due_count() == 0:
+def _offer_drain(store: Store, host: str, drain_launch: DrainLauncher | None) -> None:
+    jobs = WriteJobs(store)
+    if store.config.write.distill_on_boundary:
+        jobs.requeue_lost(host, trigger_source=TRIGGER_SOURCE_HOOK)
+    if jobs.due_count() == 0:
         return
     (drain_launch or _launch_drain)(store)
 
@@ -176,7 +179,7 @@ def _boundary(
     result = capture_module.capture(store, session, items, source=moment)
     if result.is_empty():
         dream_launch(store, host)
-        _offer_drain(store, drain_launch)
+        _offer_drain(store, host, drain_launch)
         return {}
     launched = store.config.write.distill_on_boundary and launch(store, session, host)
     return {
