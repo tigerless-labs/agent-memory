@@ -14,13 +14,15 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
 import subprocess
 import tempfile
 import time
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Iterator
 
 from . import reasoning, timestamp
 from .access_log import KIND_READ, AccessLog
@@ -56,6 +58,7 @@ _STOPWORDS = frozenset(
     {"the", "a", "an", "and", "or", "of", "to", "is", "are", "for", "in", "on", "with", "that"}
 )
 _PLURAL = "s"
+_ROUNDING_SLACK = 1e-9
 
 
 @dataclasses.dataclass(frozen=True)
@@ -635,27 +638,26 @@ class Manage:
         """Two entries saying one thing: supersede when one already holds the other, merge
         when each holds something the other lacks and one file could hold both."""
         active = [record for record in records if record.is_active()]
+        words = [_tokens(record.abstract) for record in active]
         proposals: list[Proposal] = []
-        for index, left in enumerate(active):
-            for right in active[index + 1 :]:
-                overlap = _similarity(left, right)
-                if overlap < self._config.manage.merge_proposal_similarity:
-                    continue
-                first, second = _tokens(left.abstract), _tokens(right.abstract)
-                if first <= second or second <= first:
-                    kind = PROPOSAL_SUPERSEDE
-                elif left.type == right.type:
-                    kind = PROPOSAL_MERGE
-                else:
-                    continue
-                proposals.append(
-                    Proposal(
-                        kind=kind,
-                        targets=(left.name, right.name),
-                        reason="abstracts overlap above the proposal threshold",
-                        evidence=f"similarity={overlap:.2f}",
-                    )
+        for first, second, overlap in _similar_pairs(
+            words, self._config.manage.merge_proposal_similarity
+        ):
+            left, right = active[first], active[second]
+            if words[first] <= words[second] or words[second] <= words[first]:
+                kind = PROPOSAL_SUPERSEDE
+            elif left.type == right.type:
+                kind = PROPOSAL_MERGE
+            else:
+                continue
+            proposals.append(
+                Proposal(
+                    kind=kind,
+                    targets=(left.name, right.name),
+                    reason="abstracts overlap above the proposal threshold",
+                    evidence=f"similarity={overlap:.2f}",
                 )
+            )
         return proposals
 
     def _propose_splits(self, records: list[MemoryRecord]) -> list[Proposal]:
@@ -911,12 +913,25 @@ def _tokens(text: str) -> set[str]:
     return {word for word in _WORDS.findall(text.lower()) if word not in _STOPWORDS}
 
 
-def _similarity(left: MemoryRecord, right: MemoryRecord) -> float:
-    first = _tokens(left.abstract)
-    second = _tokens(right.abstract)
-    if not first or not second:
-        return 0.0
-    return len(first & second) / len(first | second)
+def _similar_pairs(entries: list[set[str]], threshold: float) -> Iterator[tuple[int, int, float]]:
+    """Every pair of word sets overlapping by at least the threshold, in index order.
+
+    Two such sets must share one of their rarest words, so only pairs that do are compared."""
+    frequency = Counter(word for entry in entries for word in entry)
+    rarest: list[list[str]] = []
+    holders: dict[str, list[int]] = {}
+    for index, entry in enumerate(entries):
+        ranked = sorted(entry, key=lambda word: (frequency[word], word))
+        must_share = math.ceil(threshold * len(ranked) - _ROUNDING_SLACK)
+        rarest.append(ranked[: len(ranked) - must_share + 1])
+        for word in rarest[index]:
+            holders.setdefault(word, []).append(index)
+    for left, entry in enumerate(entries):
+        candidates = {right for word in rarest[left] for right in holders[word] if right > left}
+        for right in sorted(candidates):
+            overlap = len(entry & entries[right]) / len(entry | entries[right])
+            if overlap >= threshold:
+                yield left, right, overlap
 
 
 def _duplicate_key(record: MemoryRecord) -> str:
