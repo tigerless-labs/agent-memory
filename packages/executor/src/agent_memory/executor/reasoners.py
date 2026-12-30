@@ -28,6 +28,7 @@ from agent_memory.core.config import EXECUTOR_ENV_VAR
 from agent_memory.core.errors import ReasonerUnavailableError
 from agent_memory.core.manage_toolkit import ManageReviewToolkit
 from agent_memory.core.reasoning import ReviewRuntime
+from agent_memory.core.redaction import redact
 from agent_memory.core.toolkit import WriteToolkit
 
 from .credentials import API_KEY_ENV, BASE_URL_ENV, VertexCredentials
@@ -48,6 +49,7 @@ MANAGE_SESSION_MODULE = "agent_memory.mcp.manage_session"
 MANAGE_TOOL_SERVER_NAME = "memory_review"
 MALFORMED_ARGUMENTS = "tool arguments must be a JSON object"
 CLAUDE_BUNDLED_ENV = "CLAUDE_CODE_EXECPATH"
+ANSWER_EXCERPT = 500
 
 
 @dataclasses.dataclass
@@ -78,6 +80,7 @@ class HostReasoner:
         model: str = EMPTY,
         provider: str = EMPTY,
         allow_data_training: bool = False,
+        timeout_seconds: float = HostSpec.timeout_seconds,
     ) -> HostReasoner:
         """A host is named by its dialect, not by its binary — `claude-code` runs `claude`."""
         if name not in BINARIES:
@@ -94,6 +97,7 @@ class HostReasoner:
                     model=model or default_model,
                     provider=provider,
                     allow_data_training=allow_data_training,
+                    timeout_seconds=timeout_seconds,
                 )
             )
         )
@@ -103,14 +107,17 @@ class HostReasoner:
 class ToolHostReasoner(HostReasoner):
     """The host CLI as a tool-use agent: one run per batch, the toolkit served over MCP."""
 
-    def converse(self, instructions: str, material: str, toolkit: WriteToolkit) -> None:
-        self._converse(
+    def converse(self, instructions: str, material: str, toolkit: WriteToolkit) -> str | None:
+        result = self._converse(
             instructions,
             material,
             toolkit,
             server_name=TOOL_SERVER_NAME,
             module=WRITE_SESSION_MODULE,
         )
+        if toolkit.submission is None and result.summary:
+            return f"{result.summary} text={redact(result.text)[:ANSWER_EXCERPT]!r}"
+        return None
 
     def review_converse(
         self, instructions: str, material: str, toolkit: ManageReviewToolkit

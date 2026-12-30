@@ -57,15 +57,14 @@ an accepted Skip. They made 9 Memory tool calls and took 47.767 s, 31.967 s, 31.
 the text compatibility protocol; both happened to use one Host process because the text model
 submitted immediately. This sample establishes behavior, not a native speed advantage.
 
-Write and Manage have independent Store-level reasoner policies. Explicit CLI choices override
-the operation policy, which overrides the legacy executor policy. Without an operation policy,
-automatic Write uses the host that produced the source session while Manage uses the legacy
-Store executor. The source host remains capture metadata and never overrides an explicit Write
-reasoner.
+CLI choices override Write and Manage policies, which override Store executor defaults.
+Host and endpoint timeouts inherit the executor timeout when the operation timeout is zero.
+Automatic Write defaults to the source host. Manage defaults to the Store executor.
 
 Each operation may use a supported host CLI or a user-owned model endpoint. Authentication,
-transport, host-process, and response-shape failures are attributed to that operation and stop
-the attempt without selecting another host or endpoint. Write retains the unsettled archive
+transport, host-process, and response-shape failures stop that operation without fallback.
+Claude Code result errors count as Host failures even on a clean process exit. Their subtype
+and API status identify the failure. Write retains the unsettled archive
 backlog, and every accepted memory continues to cite the original source session. Headless
 reasoner sessions carry the executor marker so their lifecycle hooks remain inert.
 

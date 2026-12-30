@@ -70,6 +70,9 @@ class MemoryMdConfig:
     budget_bytes: int = 8192
     max_lines: int = 120
     header: str = "# MEMORY.md"
+    # Types kept out of the always-injected index, e.g. ["event", "reference"] when dated
+    # happenings and file pointers crowd out standing knowledge.
+    exclude_types: list[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -189,7 +192,8 @@ class ExecutorConfig:
     endpoint: str = ""
     project: str = ""
     location: str = "global"
-    timeout_seconds: float = 120.0
+    # Hosts honour this too, and a tool-mode Write batch often takes 1-6 min.
+    timeout_seconds: float = 300.0
     tool_mode: str = TOOL_MODE_AUTO
     command: str = "mem distill"
     attempts: int = 3

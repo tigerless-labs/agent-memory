@@ -46,6 +46,14 @@ class Pending:
         path.unlink()
         return specs
 
+    def leftovers(self) -> dict[str, int]:
+        """Waiting operations per session, read without draining them."""
+        found: dict[str, int] = {}
+        for path in sorted(self._layout.pending.glob("*" + PENDING_SUFFIX)):
+            lines = path.read_text(encoding="utf-8").split("\n")
+            found[path.stem] = sum(1 for line in lines if line.strip())
+        return found
+
     def request_redistill(self, pointer: Pointer) -> bool:
         """Raw material that keeps being hit without any memory citing it goes back to the still."""
         folder = self._layout.pending / REDISTILL_DIRNAME

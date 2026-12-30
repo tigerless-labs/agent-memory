@@ -16,6 +16,8 @@
 - Decide whether direct link/unlink delta commands, relation audit history and per-operation
   bounds are needed; current correct replaces the complete list.
 - Review recovery of interrupted multi-file operations outside Git-backed stores.
+- Make the independent-process correction concurrency test portable to macOS; its forked
+  writer segfaults on its first SQLite connection there, while Linux CI passes.
 
 ## Platform follow-ups
 
@@ -28,6 +30,11 @@
 
 ## Executor follow-ups
 
+- Harness Claude Code runs now skip the user's hooks, output style and CLAUDE.md files and
+  keep no session transcript; record this in the experiment ledger before comparing a new run
+  with an earlier one.
+- Stores written before the add-only stamp fix keep files whose stem differs from their name
+  (416 of 57k in one store); decide whether a migration renames them.
 - Add explicit cache breakpoints for endpoints that need them, and a context provider per job.
 - Keep the authenticated Hermes/OpenRouter native Write matrix in the release checks; ordinary CI
   exercises the same process, stdio MCP, Store, provenance, Watermark, and fail-closed path with a

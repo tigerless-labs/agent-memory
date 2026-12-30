@@ -185,7 +185,13 @@ def test_a_tool_reasoner_gets_instructions_and_material_apart_and_its_submission
     sheet = _empty_sheet(store, messages)
     reasoner = ScriptedToolReasoner(_look("queue timeout"), _submit(_supersede(old.name)))
     outcome = agentic.negotiate(store, sheet, BRIEF, reasoner, store.config.write)
-    assert (reasoner.instructions, reasoner.material) == (BRIEF.tool_system(), BRIEF.material)
+    assert reasoner.instructions == BRIEF.tool_system()
+    assert reasoner.material == BRIEF.tool_material()
+    # The conversation rides fenced in the instructions; the prompt is only the task, so a last
+    # user question in the conversation is not answered instead of submitting.
+    assert BRIEF.material in reasoner.instructions
+    assert reasoner.instructions.endswith(prompts.MATERIAL_CLOSE)
+    assert BRIEF.material not in reasoner.material
     assert outcome.errors == []
     assert outcome.specs == [json.loads(_supersede(old.name))]
     assert old.name in outcome.sheet.handle_names()
@@ -223,9 +229,9 @@ def test_distill_through_a_tool_reasoner_writes_and_reports_its_calls(store):
     assert report.batches[0].rounds == len(reasoner.calls)
     assert not store.find(old.name).is_active()
     batch_line = "our queue timeout is 30 seconds"
-    assert batch_line in reasoner.material.lower()
-    assert batch_line not in reasoner.instructions.lower()
-    assert reasoner.instructions.split("\n", 1)[0] not in reasoner.material
+    assert batch_line in reasoner.instructions.lower()
+    assert batch_line not in reasoner.material.lower()
+    assert reasoner.material == prompts.TOOL_REQUEST
     assert toolkit.TOOL_SUBMIT in reasoner.instructions
 
 

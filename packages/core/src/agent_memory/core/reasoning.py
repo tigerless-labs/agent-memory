@@ -53,11 +53,11 @@ class Reasoner(Protocol):
 
 @runtime_checkable
 class ToolReasoner(Protocol):
-    """A standard tool-use agent: it calls the toolkit until it decides it is done."""
+    """A tool-use agent may return a redacted diagnostic when no submission was accepted."""
 
     def __call__(self, prompt: str) -> str: ...
 
-    def converse(self, instructions: str, material: str, toolkit: WriteToolkit) -> None: ...
+    def converse(self, instructions: str, material: str, toolkit: WriteToolkit) -> str | None: ...
 
 
 @runtime_checkable

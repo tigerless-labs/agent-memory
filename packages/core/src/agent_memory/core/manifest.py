@@ -46,6 +46,10 @@ class Manifest:
         removed = tuple(sorted(path for path in known if path not in present))
         return ManifestDelta(added=added, changed=changed, removed=removed)
 
+    def indexed_at(self) -> dict[str, str]:
+        rows = self._connection.execute("SELECT path, indexed_at FROM files").fetchall()
+        return {row["path"]: row["indexed_at"] for row in rows}
+
     def record(self, path: str, name: str, digest: str, at: str) -> None:
         self._connection.execute(
             "INSERT INTO files(path, name, content_hash, indexed_at) VALUES(?, ?, ?, ?) "

@@ -1,10 +1,11 @@
 """M6 — unattended Manage adds and amends; anything that loses a distinction is a proposal."""
 
+import random
 import shutil
 import subprocess
 
 import pytest
-from agent_memory.core import schema
+from agent_memory.core import manage, schema
 from agent_memory.core.errors import NotFoundError
 from agent_memory.core.manage import (
     ACTION_CLUSTERED,
@@ -593,3 +594,31 @@ def test_a_group_sharing_too_few_tokens_is_not_a_topic(seeded):
         "Kubernetes control plane upgrade note {index}",
     )
     assert ACTION_CLUSTERED not in _kinds(Manage(seeded).sleep())
+
+
+@pytest.mark.parametrize("threshold", [0.1, 0.5, 0.7, 0.75, 1.0])
+def test_similar_pairs_match_a_full_comparison_in_order(threshold):
+    chance = random.Random(7)
+    vocabulary = [f"word{number}" for number in range(14)]
+    entries = [set(chance.sample(vocabulary, chance.randint(0, 10))) for _ in range(120)]
+    expected = [
+        (left, right, len(entries[left] & entries[right]) / len(entries[left] | entries[right]))
+        for left in range(len(entries))
+        for right in range(left + 1, len(entries))
+        if entries[left] & entries[right]
+        and len(entries[left] & entries[right]) / len(entries[left] | entries[right]) >= threshold
+    ]
+
+    assert expected
+    assert list(manage._similar_pairs(entries, threshold)) == expected
+
+
+def test_drafting_merges_reads_each_abstract_once(seeded, monkeypatch):
+    records = seeded.records()
+    read = []
+    original = manage._tokens
+    monkeypatch.setattr(manage, "_tokens", lambda text: read.append(text) or original(text))
+
+    Manage(seeded)._propose_merges(records)
+
+    assert sorted(read) == sorted(record.abstract for record in records if record.is_active())

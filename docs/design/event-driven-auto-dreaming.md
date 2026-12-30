@@ -7,9 +7,13 @@ boundary or a later SessionStart is also a recovery and elapsed-time opportunity
 opportunities drain due [Write jobs](write-jobs.md).
 
 A session counts once when captured material exists, its distillation watermark has caught up,
-and no pending or redistill work remains. Hook frequency is not progress. The first Dream uses
+and no redistill work remains. Hook frequency is not progress. The first Dream uses
 the configured session threshold. Later Dreams require both the configured elapsed-time and new
-session thresholds. Manage waits while any captured Write remains unsettled.
+session thresholds. Redistillation always blocks Manage. Backlog blocks
+unless the latest Write job died or was cancelled. Dream status reports these abandoned
+sessions and their backlog separately. They earn no completed-session credit. Leftover
+operations that failed twice do not block: only that session's next backlog retries them, so on
+a finished session nothing would ever clear them. Dream status lists them as pending leftovers.
 
 Claims are Store-local persistent state. A claim binds a stable decision identity, the covered
 session set, trigger source, actual Manage reasoner, attempt, and lease. Store-local advisory locks

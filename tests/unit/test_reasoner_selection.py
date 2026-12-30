@@ -1,4 +1,5 @@
 import dataclasses
+import subprocess
 
 import pytest
 from agent_memory.core.config import (
@@ -139,6 +140,25 @@ def test_resolved_host_and_endpoint_policies_build_only_the_selected_transport()
     # is the text-only view that the core parses line by line.
     assert isinstance(manage, EndpointTextReasoner)
     assert manage.inner.base_url == "https://manage.example/v1"
+
+
+def test_host_invocations_use_the_resolved_executor_timeout(monkeypatch):
+    executor = Config.default().executor
+    executor.timeout_seconds = 735.0
+    timeouts = []
+
+    def run(command, **kwargs):
+        timeouts.append(kwargs["timeout"])
+        return subprocess.CompletedProcess(command, 0, "done", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    for operation in (selection.WRITE, selection.MANAGE):
+        policy = getattr(executor, operation)
+        distiller.distiller(selection.resolve(executor, operation))("inherited")
+        policy.timeout_seconds = 42.0
+        distiller.distiller(selection.resolve(executor, operation))("overridden")
+        assert timeouts == [executor.timeout_seconds, policy.timeout_seconds]
+        timeouts.clear()
 
 
 def test_write_tool_mode_is_operation_scoped_and_muse_native_can_be_explicit():

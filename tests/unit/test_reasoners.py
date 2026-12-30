@@ -184,6 +184,34 @@ def test_claude_structured_result_supplies_the_answer_and_review_usage(monkeypat
     assert result.usage.output_tokens == reported["output_tokens"]
 
 
+@pytest.mark.parametrize("is_error, subtype", [(True, "success"), (False, "error_max_turns")])
+def test_claude_result_failure_overrides_zero_exit(monkeypatch, is_error, subtype):
+    from agent_memory.executor import hosts
+
+    payload = {
+        "type": "result",
+        "is_error": is_error,
+        "subtype": subtype,
+        "api_error_status": 429,
+        "result": "private failure body",
+    }
+
+    def run(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+    monkeypatch.setattr(hosts.subprocess, "run", run)
+    host = hosts.Host(hosts.HostSpec(name="claude-code", binary="claude", attempts=1))
+    server = hosts.ToolServer(name="memory", command="python", args=(), tools=("t",))
+    result = host.converse("material", system_prompt="write", server=server)
+
+    assert not result.ok
+    assert f"subtype={subtype}" in result.error
+    assert f"api_error_status={payload['api_error_status']}" in result.error
+    assert payload["result"] not in result.error
+    with pytest.raises(ReasonerUnavailableError, match=result.error):
+        HostReasoner(host=host)("question")
+
+
 def test_claude_plain_output_keeps_its_text_and_reports_no_usage(monkeypatch):
     from agent_memory.executor import hosts
 

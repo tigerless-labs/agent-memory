@@ -11,9 +11,10 @@ import re
 import pytest
 from agent_memory.adapters import capture
 from agent_memory.core import timestamp
-from agent_memory.core.dreaming import distill_lock_path
+from agent_memory.core.dreaming import distill_lock_path, write_is_settled
 from agent_memory.core.errors import NotFoundError, ValidationError
 from agent_memory.core.locking import file_lock
+from agent_memory.core.watermark import Watermark
 from agent_memory.core.write_jobs import (
     CORRUPT_SUFFIX,
     JOB_SUFFIX,
@@ -358,3 +359,65 @@ def test_due_count_matches_what_claim_would_take(store, clock):
     assert queue.due_count() == 1
     with file_lock(distill_lock_path(store, "boundary"), timeout=None):
         assert queue.due_count() == 0
+
+
+def _finish(store, session: str) -> None:
+    queue = WriteJobs(store)
+    queue.complete(queue.claim("worker").job)
+    watermark = Watermark(store.layout, store.clock)
+    watermark.settle(session, watermark.read(session).consumed)
+
+
+def test_a_backlog_captured_without_a_job_is_queued_again(store, clock):
+    _capture(store, "cut-short", total=2)
+    _enqueue(store, "cut-short", host="claude-code")
+    _finish(store, "cut-short")
+    clock.advance(seconds=60)
+    _capture(store, "cut-short", total=3)
+    assert not write_is_settled(store)
+    assert WriteJobs(store).due_count() == 0
+
+    requeued = WriteJobs(store).requeue_lost("codex", trigger_source="hook")
+
+    assert [(job.session, job.target, job.host) for job in requeued] == [
+        ("cut-short", 3, "claude-code")
+    ]
+    assert WriteJobs(store).due_count() == 1
+    _finish(store, "cut-short")
+    assert write_is_settled(store)
+
+
+def test_a_session_whose_first_boundary_lost_its_job_is_queued_for_the_calling_host(store):
+    _capture(store, "never-queued")
+
+    requeued = WriteJobs(store).requeue_lost("codex")
+
+    assert [(job.session, job.host) for job in requeued] == [("never-queued", "codex")]
+
+
+def test_requeueing_leaves_covered_settled_and_given_up_backlogs_alone(store, clock):
+    queue = WriteJobs(store)
+    _capture(store, "settled")
+    _enqueue(store, "settled")
+    _finish(store, "settled")
+    _capture(store, "running")
+    _enqueue(store, "running")
+    queue.claim("worker")
+    _capture(store, "cancelled")
+    queue.cancel(_enqueue(store, "cancelled").id)
+    _capture(store, "queued")
+    _enqueue(store, "queued")
+    before = queue.list()
+
+    assert queue.requeue_lost("codex") == []
+    assert queue.requeue_lost("codex") == []
+    assert queue.list() == before
+
+
+def test_a_run_that_covered_its_target_without_settling_is_not_queued_forever(store):
+    queue = WriteJobs(store)
+    _capture(store, "unsettled")
+    _enqueue(store, "unsettled")
+    queue.complete(queue.claim("worker").job)
+
+    assert queue.requeue_lost("codex") == []

@@ -13,7 +13,10 @@ from agent_memory.core.config import OperationExecutorConfig
 from agent_memory.core.errors import ReasonerUnavailableError
 from agent_memory.core.locking import file_lock
 from agent_memory.core.manage import Manage
+from agent_memory.core.pending import Pending
+from agent_memory.core.sessions import Pointer
 from agent_memory.core.watermark import Watermark
+from agent_memory.core.write_jobs import WriteJobs
 
 
 def _complete(store, session: str, items: list[str] | None = None) -> None:
@@ -68,6 +71,50 @@ def test_any_unfinished_write_delays_a_due_dream(store):
 
     assert result.claim is None
     assert result.reason == "write pipeline not settled"
+
+
+def test_only_the_latest_dead_or_cancelled_job_unblocks_dream(store, clock, capsys):
+    _enough(store)
+    store.config.write.jobs.max_attempts = 1
+    jobs = WriteJobs(store)
+    for session in ("dead", "cancelled"):
+        capture.capture(store, session, ["user: unfinished"], source="pause")
+    jobs.enqueue("dead", "codex")
+    jobs.fail(jobs.claim("worker").job, "unavailable")
+    jobs.cancel(jobs.enqueue("cancelled", "codex").id)
+
+    assert cli_main(["--store", str(store.root), "--json", "dream-status"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["write_settled"] is True
+    assert status["abandoned_sessions"] == {"dead": 1, "cancelled": 1}
+    clock.advance(seconds=1)
+    retry = jobs.enqueue("dead", "codex")
+    assert not dreaming.write_is_settled(store)
+    jobs.cancel(retry.id)
+    claim = dreaming.claim_due(store, moments.HOST_CODEX).claim
+    assert claim is not None
+    assert set(claim.sessions).isdisjoint(status["abandoned_sessions"])
+
+
+def test_leftover_operations_of_a_finished_session_do_not_block_dream(store, capsys):
+    _enough(store)
+    Pending(store.layout).append("session-0", [{"op": "new"}, {"op": "update"}])
+
+    assert cli_main(["--store", str(store.root), "--json", "dream-status"]) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert status["write_settled"] is True
+    assert status["pending_leftovers"] == {"session-0": 2}
+    claim = dreaming.claim_due(store, moments.HOST_CODEX).claim
+    assert claim is not None
+    assert "session-0" in claim.sessions
+
+
+def test_redistill_requests_still_block_dream(store):
+    _enough(store)
+    Pending(store.layout).request_redistill(Pointer("session-0", 0, 0))
+
+    assert not dreaming.write_is_settled(store)
+    assert "session-0" not in dreaming.completed_sessions(store)
 
 
 def test_worker_success_resets_baseline_and_preserves_time_gate(store, clock):

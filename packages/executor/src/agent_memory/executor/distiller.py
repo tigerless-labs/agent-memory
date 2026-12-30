@@ -51,6 +51,7 @@ def distiller(config: ExecutorConfig) -> EndpointReasoner | EndpointTextReasoner
             model=config.host_model,
             provider=config.host_provider,
             allow_data_training=config.host_allow_data_training,
+            timeout_seconds=config.timeout_seconds,
         )
     if config.reasoner == REASONER_ENDPOINT:
         endpoint = EndpointReasoner(

@@ -26,6 +26,7 @@ from collections.abc import Callable
 
 from agent_memory.core import observation
 from agent_memory.core.config import MUSE_SETTINGS_ENV_VAR
+from agent_memory.core.redaction import redact
 
 from . import muse_namespaces
 from .credentials import VertexCredentials
@@ -35,7 +36,7 @@ HOST_CODEX = "codex"
 HOST_HERMES = "hermes"
 HOST_MUSE_CODE = "muse-code"
 
-DEFAULT_MODEL = "claude-haiku-4-5-20251001"
+DEFAULT_MODEL = "claude-haiku-5-5"
 BINARIES = {
     HOST_CLAUDE_CODE: ("claude", DEFAULT_MODEL),
     HOST_CODEX: ("codex", "gpt-5.6-sol"),
@@ -45,6 +46,11 @@ BINARIES = {
 MEM_TOOL_PATTERN = "Bash(mem:*)"
 CLAUDE_NATIVE_TOOLS = "Write,Edit,NotebookEdit,WebSearch,WebFetch,Task"
 CLAUDE_STRUCTURED_OUTPUT = "json"
+# Without it every headless run leaves a transcript in ~/.claude/projects/<tmpdir>/.
+NO_SESSION_PERSISTENCE = "--no-session-persistence"
+# Otherwise the user's hooks run inside every headless run and their output style shapes its
+# answers. The rest of their settings stays loaded, so a provider or key set there still works.
+USER_SETTINGS_OFF = ["--settings", json.dumps({"disableAllHooks": True, "outputStyle": "default"})]
 CLAUDE_RESULT_TYPE = "result"
 CLAUDE_CACHE_READ = "cache_read_input_tokens"
 CLAUDE_OUTPUT = "output_tokens"
@@ -100,6 +106,7 @@ class HostResult:
     error: str = ""
     usage: HostUsage | None = None
     phases: HostPhases | None = None
+    summary: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -166,6 +173,7 @@ class Dialect:
     prompt_on_stdin = True
     supports_tools = False
     tools_by_default = False
+    environment: tuple[tuple[str, str], ...] = ()
 
     def tool_command(
         self,
@@ -222,6 +230,16 @@ class ClaudeCodeDialect(Dialect):
 
     supports_tools = True
     tools_by_default = True
+    # A tool call past 120 s is otherwise moved to the background; the run then ends, the
+    # server closes, and the submission is lost ("executor submitted no operations").
+    # The user's CLAUDE.md files would otherwise fill the context of every run (observed on
+    # Claude Code 2.1.339: about 5.6k tokens per call).
+    # A user's advisorModel otherwise lends the run an advisor: half its cost, no faster (2.1.348).
+    environment = (
+        ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
+        ("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"),
+        ("CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "1"),
+    )
 
     def tool_command(self, spec, *, system_prompt, instructions_file, server, answer_file):
         configured = {
@@ -233,6 +251,8 @@ class ClaudeCodeDialect(Dialect):
         return [
             spec.binary,
             "-p",
+            NO_SESSION_PERSISTENCE,
+            *USER_SETTINGS_OFF,
             "--model",
             spec.model,
             "--strict-mcp-config",
@@ -265,6 +285,8 @@ class ClaudeCodeDialect(Dialect):
         command = [
             spec.binary,
             "-p",
+            NO_SESSION_PERSISTENCE,
+            *USER_SETTINGS_OFF,
             "--model",
             spec.model,
             "--max-turns",
@@ -279,8 +301,11 @@ class ClaudeCodeDialect(Dialect):
         return command + ["--system-prompt", system_prompt or BARE_SYSTEM_PROMPT]
 
     def answer(self, stdout: str, answer_file: pathlib.Path) -> str:
-        text = (_claude_result(stdout) or {}).get("result")
-        return text.strip() if isinstance(text, str) else stdout.strip()
+        result = _claude_result(stdout)
+        if result is None:
+            return stdout.strip()
+        text = result.get("result")
+        return text.strip() if isinstance(text, str) else ""
 
     def usage(self, stdout: str) -> HostUsage | None:
         result = _claude_result(stdout) or {}
@@ -996,6 +1021,21 @@ class Host:
             stdout=completed.stdout,
             stderr=completed.stderr,
         )
+        summary = ""
+        if self.spec.name == HOST_CLAUDE_CODE:
+            result = _claude_result(completed.stdout) or {}
+            subtype = result.get("subtype")
+            is_error = result.get("is_error") is True
+            if is_error or ("subtype" in result and subtype != "success"):
+                status = result.get("api_error_status")
+                detail = redact(f"is_error={is_error} subtype={subtype} api_error_status={status}")
+                return HostResult("", False, elapsed, detail[:ERROR_EXCERPT])
+            denials = result.get("permission_denials")
+            summary = redact(
+                f"subtype={subtype} num_turns={_count(result.get('num_turns'))} "
+                f"permission_denials={len(denials) if isinstance(denials, list) else 0} "
+                f"stop_reason={result.get('stop_reason')}"
+            )[:ERROR_EXCERPT]
         if completed.returncode != 0:
             detail = (completed.stderr.strip() or completed.stdout.strip())[:ERROR_EXCERPT]
             if (
@@ -1025,6 +1065,7 @@ class Host:
             elapsed,
             usage=self.dialect.usage(completed.stdout),
             phases=phases,
+            summary=summary,
         )
 
     def _environment(
@@ -1034,6 +1075,7 @@ class Host:
         environment = dict(os.environ)
         if store_root is not None:
             environment["AGENT_MEMORY_STORE"] = str(store_root)
+        environment.update(self.dialect.environment)
         environment.update(extra)
         for binary in (self.spec.binary, "mem"):
             found = shutil.which(binary)
