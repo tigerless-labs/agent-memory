@@ -3,7 +3,7 @@
 import json
 
 from agent_memory.adapters.capture import capture
-from agent_memory.core import sessions
+from agent_memory.core import redaction, sessions
 
 BARE_KEYS = (
     "sk-ant-api03-Aa1Bb2Cc3Dd4Ee5Ff6Gg7Hh8",
@@ -65,3 +65,18 @@ def test_hex_digests_survive_redaction(store):
     capture(store, "digest", [f"the sha256 of the artefact is {DIGEST}"])
 
     assert DIGEST in archived_text(store, "digest")
+
+
+def test_a_later_boundary_redacts_only_what_it_has_not_archived(store, monkeypatch):
+    history = [f"user: message {number}" for number in range(50)]
+    capture(store, "long", history)
+    seen = []
+    original = redaction.redact
+    monkeypatch.setattr(redaction, "redact", lambda text: seen.append(text) or original(text))
+
+    result = capture(store, "long", [*history, f"key {BARE_KEYS[0]}"])
+
+    assert seen.count(f"key {BARE_KEYS[0]}") >= 1
+    assert not set(history) & set(seen)
+    assert result.increment == ("key [REDACTED]",)
+    assert BARE_KEYS[0] not in archived_text(store, "long")
